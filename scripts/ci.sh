@@ -127,6 +127,7 @@ run ./runtime/scripts/entrypoint-contract-test.sh
 run ./runtime/scripts/boot-diagnostics-contract-test.sh
 run ./runtime/scripts/container-evidence-test.sh
 run ./runtime/scripts/kernel-evidence-test.sh
+run ./runtime/scripts/host-check-test.sh
 run ./runtime/scripts/rootless-probe-test.sh
 run ./runtime/scripts/gpu-contract-test.sh
 run ./runtime/scripts/android15-display-capture-contract-test.sh

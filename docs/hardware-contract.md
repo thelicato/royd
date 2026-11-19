@@ -10,6 +10,7 @@ The current runtime contract requires:
 - A high-level container engine, with rootful Docker Engine as the configured primary interface. See [`runtime-engines.md`](runtime-engines.md) for the distinction between image portability and engine qualification.
 - Android Binder IPC with binderfs advertised by the host kernel.
 - Permission for the container to mount its own binderfs instance.
+- Live loop-control and device-mapper kernel registrations for the Android 15 APEX baseline.
 - Normal Linux namespaces, `memfd`, procfs, sysfs, and tmpfs facilities expected by modern Android userspace.
 
 Privileged mode remains the development baseline. An experimental reduced profile now removes `--privileged` and tests an explicit capability set. It is not yet a supported minimum. See [`security.md`](security.md).
@@ -21,6 +22,10 @@ make runtime-host-check
 ```
 
 A missing hard requirement returns a non-zero exit status. cgroup v2 and memory PSI are reported as warnings because Android may still start without them, although low-memory behaviour can be worse. Rootless feasibility has an additional user-namespace binderfs probe documented in [`rootless.md`](rootless.md).
+
+Run preflight on the Docker daemon host. For Android 15, it cross-checks each APEX control's major/minor identity in `/sys/class/misc` against its unique entry in `/proc/misc`. A stale `/dev/loop-control` node or an installed module file is insufficient. The check reads registration metadata without opening control devices, loading modules, allocating loop devices or changing mapper state. Linux can attempt module autoloading when a misc device is opened, so preflight avoids that operation.
+
+Registration is a snapshot, not proof of container device access, dm-verity targets or successful APEX activation. Android's `/dev/device-mapper` and the usual host `/dev/mapper/control` are different paths; preflight does not require a particular host pathname. Keep runtime qualification and APEX diagnostics. See [AOSP APEX kernel requirements](https://source.android.com/docs/core/ota/apex#kernel-requirements) and [Linux misc-device registration](https://github.com/torvalds/linux/blob/master/drivers/char/misc.c).
 
 ## Kernel evidence contract
 
@@ -34,7 +39,7 @@ make runtime-kernel-evidence
 
 The machine-readable output records the kernel release and architecture, binderfs advertisement, cgroup v2 controllers, memory PSI, active LSMs when readable, the unprivileged user-namespace sysctl when present, DRM render nodes, and relevant Kconfig values. Kconfig is read from `/proc/config.gz`, `/boot/config-$(uname -r)`, or the kernel build tree when one is available. An unreadable Kconfig is recorded as `unknown` rather than inferred from the distribution name.
 
-The versioned contract in `runtime/kernel/config-contract.tsv` classifies Binder IPC and binderfs as required configuration evidence, cgroup and PSI options as preferred, and rootless or DRM options as path-specific. Live capability checks remain authoritative for the running host. A matching Kconfig does not prove that Android boots, and this contract is not the minimum known-good host kernel until a successful reference-host qualification supplies that evidence.
+The versioned contract in `runtime/kernel/config-contract.tsv` classifies Binder IPC and binderfs as required configuration evidence, cgroup and PSI options as preferred, and APEX, rootless or DRM options as path-specific. APEX evidence includes `CONFIG_BLK_DEV_LOOP` and `CONFIG_BLK_DEV_DM`; an `m` value does not prove a driver is loaded. Live capability checks remain authoritative for the running host. A matching Kconfig does not prove that Android boots, and this contract is not the minimum known-good host kernel until a successful reference-host qualification supplies that evidence.
 
 ## Binder
 

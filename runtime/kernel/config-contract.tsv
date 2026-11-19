@@ -1,6 +1,8 @@
 # scope	level	option	description
 binder	required	CONFIG_ANDROID_BINDER_IPC	Android Binder IPC driver
 binder	required	CONFIG_ANDROID_BINDERFS	Private binderfs instances
+apex	path-specific	CONFIG_BLK_DEV_LOOP	Loop devices for the Android 15 APEX baseline
+apex	path-specific	CONFIG_BLK_DEV_DM	Device-mapper controls for the Android 15 APEX baseline
 container	recorded	CONFIG_NAMESPACES	Linux namespace support
 memory	preferred	CONFIG_CGROUPS	Control group infrastructure
 memory	preferred	CONFIG_MEMCG	Memory control group controller

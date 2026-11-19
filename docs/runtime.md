@@ -8,7 +8,7 @@ Before running a locally imported image, check the host with:
 make runtime-host-check
 ```
 
-The current hard requirement is a Linux host whose kernel advertises binderfs. Docker Engine is the configured primary runtime interface and must be installed and reachable for the repository tooling. Podman and other engines are not yet qualified substitutes. cgroup v2 and memory PSI are strongly preferred and reported as warnings when unavailable. See [`runtime-engines.md`](runtime-engines.md) for the engine compatibility boundary.
+The host must run Linux and advertise binderfs. Android 15 preflight also requires matching live loop-control and device-mapper registrations for APEX. It reads sysfs and `/proc/misc` without opening control devices or loading modules. Docker Engine is the configured primary runtime interface and must be installed and reachable for the repository tooling. Podman and other engines are not yet qualified substitutes. cgroup v2 and memory PSI are strongly preferred and reported as warnings when unavailable. Preflight is a prerequisite check; Android support still requires runtime qualification. See [`hardware-contract.md`](hardware-contract.md) and [`runtime-engines.md`](runtime-engines.md).
 
 The portable graphics baseline is AOSP SwiftShader and does not require `/dev/dri`. Android 10 and newer also have experimental AOSP Mesa/minigbm host-GPU backends with explicit `/dev/dri` passthrough. These backends are implemented but remain unqualified on real hosts. See [`hardware-contract.md`](hardware-contract.md) and [`host-gpu.md`](host-gpu.md).
 

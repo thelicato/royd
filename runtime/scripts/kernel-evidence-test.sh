@@ -10,6 +10,8 @@ mkdir -p "$workdir/dri"
 cat >"$workdir/config" <<'DATA'
 CONFIG_ANDROID_BINDER_IPC=y
 CONFIG_ANDROID_BINDERFS=y
+CONFIG_BLK_DEV_LOOP=m
+CONFIG_BLK_DEV_DM=y
 CONFIG_NAMESPACES=y
 CONFIG_CGROUPS=y
 CONFIG_MEMCG=y
@@ -43,6 +45,8 @@ grep -Fqx 'UNPRIVILEGED_USERNS_CLONE=1' "$workdir/pass.env"
 grep -Fqx 'DRM_RENDER_NODE_COUNT=1' "$workdir/pass.env"
 grep -Fqx 'KCONFIG_ANDROID_BINDER_IPC=y' "$workdir/pass.env"
 grep -Fqx 'KCONFIG_ANDROID_BINDERFS=y' "$workdir/pass.env"
+grep -Fqx 'KCONFIG_BLK_DEV_LOOP=m' "$workdir/pass.env"
+grep -Fqx 'KCONFIG_BLK_DEV_DM=y' "$workdir/pass.env"
 grep -Fqx 'KCONFIG_DRM=m' "$workdir/pass.env"
 
 sed 's/^CONFIG_ANDROID_BINDERFS=y$/# CONFIG_ANDROID_BINDERFS is not set/' "$workdir/config" >"$workdir/config-disabled"

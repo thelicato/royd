@@ -396,6 +396,10 @@ runtime-import-arm64-%:
 runtime-host-check:
 	./runtime/scripts/host-check.sh
 
+.PHONY: runtime-host-check-test
+runtime-host-check-test:
+	./runtime/scripts/host-check-test.sh
+
 
 runtime-qualification:
 	./runtime/scripts/qualification.sh

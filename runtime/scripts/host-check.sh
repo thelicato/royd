@@ -1,6 +1,14 @@
 #!/bin/sh
 set -eu
 
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+# shellcheck disable=SC1091
+. "$repo_root/android/baseline.env"
+# shellcheck disable=SC1091
+. "$script_dir/misc-registration-lib.sh"
+android_version=${ROYD_ANDROID_VERSION:-$ROYD_DEFAULT_ANDROID_VERSION}
+
 errors=0
 warnings=0
 security_mode=${ROYD_SECURITY_MODE:-privileged}
@@ -47,6 +55,16 @@ if awk '$NF == "binder" { found=1 } END { exit !found }' /proc/filesystems 2>/de
   ok "binderfs advertised by kernel"
 else
   fail "binderfs is not advertised by the host kernel"
+fi
+
+if [ "$android_version" = 15 ]; then
+  for driver in loop-control device-mapper; do
+    if registration=$(apex_misc_registration "$driver" /sys/class/misc /proc/misc 2>&1); then
+      ok "Android 15 APEX $driver kernel registration: $registration"
+    else
+      fail "Android 15 APEX $driver registration unavailable: $registration"
+    fi
+  done
 fi
 
 if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
