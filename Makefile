@@ -247,6 +247,10 @@ runtime-network-tls-contract-test:
 runtime-wait-for-boot-contract-test:
 	./runtime/scripts/wait-for-boot-contract-test.sh
 
+.PHONY: runtime-wait-for-health-contract-test
+runtime-wait-for-health-contract-test:
+	./runtime/scripts/wait-for-health-contract-test.sh
+
 runtime-assert-contract-test:
 	./runtime/scripts/assert-runtime-contract-test.sh
 

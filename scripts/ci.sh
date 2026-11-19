@@ -146,6 +146,7 @@ run ./runtime/scripts/storage-contract-test.sh
 run ./runtime/scripts/mediaextractor-contract-test.sh
 run ./runtime/scripts/network-tls-contract-test.sh
 run ./runtime/scripts/wait-for-boot-contract-test.sh
+run ./runtime/scripts/wait-for-health-contract-test.sh
 run ./runtime/scripts/security-contract-test.sh
 run ./runtime/scripts/security-capability-sweep-test.sh
 run ./runtime/scripts/security-evidence-test.sh

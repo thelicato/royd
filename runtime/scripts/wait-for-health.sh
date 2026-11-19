@@ -11,12 +11,22 @@ case "$timeout" in
     ;;
 esac
 
+health_diagnostics() {
+  printf '%s\n' 'Docker health diagnostics (policy and state):' >&2
+  # One inspect response keeps the policy, failure streak and probe history in
+  # the same snapshot. Do not reduce silent failed probes to their empty output.
+  if ! docker inspect -f '{"Healthcheck":{{json (index .Config "Healthcheck")}},"State":{{json .State}}}' "$container" >&2; then
+    printf 'error: could not capture complete Docker health diagnostics: %s\n' "$container" >&2
+  fi
+}
+
 started=$(date +%s)
 printf 'Waiting up to %s seconds for Docker health in %s\n' "$timeout" "$container"
 while :; do
   running=$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null || printf false)
   [ "$running" = true ] || {
     printf 'error: container stopped before becoming healthy: %s\n' "$container" >&2
+    health_diagnostics
     docker logs --tail 100 "$container" >&2 2>/dev/null || true
     exit 1
   }
@@ -28,22 +38,25 @@ while :; do
       ;;
     unhealthy)
       printf 'error: Docker health check became unhealthy: %s\n' "$container" >&2
-      docker inspect -f '{{range .State.Health.Log}}{{.Output}}{{end}}' "$container" >&2 2>/dev/null || true
+      health_diagnostics
       exit 1
       ;;
     starting) ;;
     none)
       printf 'error: container image has no Docker health check: %s\n' "$container" >&2
+      health_diagnostics
       exit 1
       ;;
     *)
       printf 'error: unexpected Docker health state %s for %s\n' "$health" "$container" >&2
+      health_diagnostics
       exit 1
       ;;
   esac
   now=$(date +%s)
   [ $((now - started)) -lt "$timeout" ] || {
     printf 'error: Docker health check did not pass within %s seconds: %s\n' "$timeout" "$container" >&2
+    health_diagnostics
     exit 1
   }
   sleep 2
