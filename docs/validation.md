@@ -474,6 +474,15 @@ The default 30-second test pins the image ID, creates a labelled container and d
 
 Format-2 evidence records the stage outcomes, recording, workload and scrcpy logs, full timestamped Docker logs, inspect/state and available raw ANR and DropBox reports. The runner verifies ownership before capture and cleanup, including after a failed prerequisite. After workloads, it verifies the recording and logs and hashes the recording before removing resources. A failed capture or ownership check leaves resources for inspection. The evidence directory must be new. Choose a fresh path with `ROYD_SCRCPY_OUTPUT_DIR` when `.work/scrcpy-stability` already exists. Reference bundles require format 2; format-1 recordings remain historical evidence.
 
+Decode the whole recording and inspect timed samples. For FFmpeg versions supporting the following options, retain the source time base and variable frame timing during decode verification:
+
+```sh
+ffmpeg -nostdin -v warning -xerror -i /path/to/evidence/scrcpy.mp4 \
+  -map 0:v:0 -enc_time_base:v demux -fps_mode:v passthrough -f null -
+```
+
+A frame-rate-derived output time base can round distinct source timestamps onto duplicate output DTS values. If this warning appears, preserve the log and verify the source packet timestamps before attributing it to Android or the recording. Do not infer valid source timing from decoder exit status alone. See [FFmpeg time-base options](https://ffmpeg.org/ffmpeg.html#Advanced-options). Decoding and discrete samples do not establish continuous visual quality or launch latency.
+
 Settings device-name and USB-warning controllers avoid only unavailable service lookups under their exact container/absent-feature gates. Device naming, Bluetooth handling, secure warning settings and post-boot missing-service checks remain active. General runtime assertions exercise the Home-page path and reject retained WTFs.
 
 The About-phone Wi-Fi MAC controller avoids manager construction only under the container/absent-Wi-Fi gate and retains its unavailable state. Supported-hardware handling is unchanged. Runtime assertions open About phone, require stable Settings/SystemServer identities and check the complete log for crashes and missing-service WTFs.

@@ -75,9 +75,11 @@ For Android 10 and newer, the OCI entrypoint starts `/system/bin/bootstrap/linke
 
 Display defaults are stored as the OCI image command so normal Docker arguments can replace them.
 
-## Current limitation
+## Qualification scope
 
-Removing the previous external integration deliberately resets some assumptions that had not been independently validated. The repository now owns its dependency boundary, Binder setup, product definitions, packaging, and runtime arguments, but a full graphical boot from this independent AOSP baseline still needs to be proven on a reference host. The roadmap treats that validation as the next gate rather than claiming compatibility inherited from another project.
+Android 15 x86_64 standard graphical, software rendering, low-memory mode and privileged rootful Docker have reviewed boot, runtime, Binder-isolation and timed scrcpy evidence on a CachyOS KVM guest. This covers the recorded configuration and workloads. It does not establish native-host scheduling behaviour, other profiles or general compatibility.
+
+Final acceptance still requires a clean candidate build, ordinary-app networking, persistence/restart and resource-soak validation, and a verified reference-host bundle. A separate VPS startup-health failure and an earlier SystemUI service-start ANR remain unresolved. See [the completion checklist](android15-completion.md) and [known limitations](known-limitations.md).
 
 ## OCI image identity
 
