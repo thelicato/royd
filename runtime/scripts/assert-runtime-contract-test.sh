@@ -536,6 +536,7 @@ case "$1" in
         property-peer) printf '%s\n' "init: Unable to set property 'ro.cold_boot_done': getpeercon() failed: Protocol not available" ;;
         property-peer-other) printf '%s\n' "init: Unable to set property 'vendor.royd.display.width': getpeercon() failed: Permission denied" ;;
         property-peer-marker) printf '%s\n' 'init: ROYD: property peer security context unavailable' ;;
+        avatar-context) printf '%s\n' 'artd: /system/priv-app/AvatarPicker/oat/x86_64/AvatarPicker.odex is kOatContextOutOfDate with filter verify' ;;
         self-freeze) printf '%s\n' 'W AnrTimerService: ROYD: skipping ANR-timer self-freeze' ;;
         ordinary-freeze) printf '%s\n' 'I AnrTimerService: freeze id=7 pid=101 uid=10001 status=expired name=example.app' ;;
         activity) printf '%s\n' 'E ActivityManager: ANR in example.app (example.app/.Main)' ;;
@@ -1608,6 +1609,16 @@ for phase in early late; do
 done
 PATH="$tmp:$PATH" MOCK_SDK=35 MOCK_APP_ANR=property-peer-marker \
   "$script_dir/assert-runtime.sh" property-peer-marker >"$tmp/output" 2>&1
+for phase in early late; do
+  rm -f "$tmp/anr-state"
+  if PATH="$tmp:$PATH" MOCK_SDK=35 MOCK_APP_ANR=avatar-context MOCK_APP_ANR_PHASE="$phase" \
+      MOCK_ANR_STATE="$tmp/anr-state" "$script_dir/assert-runtime.sh" avatar-context >"$tmp/error" 2>&1; then
+    printf 'error: runtime assertion accepted an AvatarPicker context rejection in %s phase\n' "$phase" >&2
+    exit 1
+  fi
+  grep -Fq 'rejected the packaged AvatarPicker class-loader context' "$tmp/error"
+  if [ "$phase" = late ]; then test -f "$tmp/anr-state"; else test ! -f "$tmp/anr-state"; fi
+done
 if PATH="$tmp:$PATH" MOCK_SDK=35 MOCK_APP_ANR_LOG_FAILURE=1 \
     "$script_dir/assert-runtime.sh" unreadable-anr-history >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted unreadable responsiveness history' >&2

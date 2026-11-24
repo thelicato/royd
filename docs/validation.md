@@ -71,6 +71,23 @@ python3 android/scripts/android15-telecom-preopt-check.py \
 
 Rebuild/package/import before runtime acceptance. In a fresh owned instance, retain `cmd package art dump com.android.server.telecom`, package/Telecom dumps, generated boot classpath, SystemServer maps, full log/inspect and available ANR dumps. Require ART to select the packaged Telecom OAT with `speed`, an executable OAT mapping in SystemServer, IKE still on its boot classpath and stable process/container identities. Retain the Telecom service lookup separately: this product advertises no microphone, Telecom or telephony feature, so stock SystemServer omits TelecomLoaderService. Compiled-code selection does not qualify calling functionality. Do not force compilation or bypass context validation. Require full pre/post runtime, fresh full qualification and five-minute streaming independently. This restores compiled-code reuse; it neither establishes a measured speed advantage nor fixes the unresolved startup/input stalls.
 
+### Android 15 AvatarPicker dependencies
+
+AvatarPicker's production provider excludes AndroidX instrumentation libraries. Both test APKs retain those dependencies explicitly. Production test-visibility annotations use the already-declared AndroidX annotation library. This keeps the production manifest and dexpreopt context limited to the optional window extensions and sidecar libraries, without an unused `android.test.base` requirement. Compiler filters, ART verification, permissions and compatibility handling for older target SDKs remain unchanged.
+
+Run `make android15-avatarpicker-test` for patch, dependency, artefact and precise log-rejection controls. After rebuilding, validate the resolved inputs:
+
+```sh
+royd_avatar=.work/android-src-15/out/soong/.intermediates/packages/apps/AvatarPicker/AvatarPicker/android_common
+python3 android/scripts/android15-avatarpicker-check.py \
+  .work/android-src-15/out/soong/dexpreopt.config \
+  "$royd_avatar/dexpreopt/AvatarPicker/dexpreopt.config" \
+  "$royd_avatar/manifest_fixer/AndroidManifest.xml" \
+  "$royd_avatar/enforce_uses_libraries.status"
+```
+
+On the rebuilt image, retain `cmd package art dump com.android.avatarpicker`, launch `com.android.avatarpicker.FULL_SCREEN_ACTIVITY`, inspect the picker and return Home. Require the packaged context to remain usable, unchanged process identities where required, and complete pre/post runtime checks with full logs/inspect and available ANR/DropBox reports. Runtime history rejects an explicit context-out-of-date diagnosis for the packaged AvatarPicker OAT. Fresh qualification and timed streaming remain independent gates. This correction does not establish the cause or resolution of earlier startup-health failures or ANRs.
+
 ### Android 15 emergency Settings
 
 The product omits EmergencyInfo's gesture provider. Its SDK35-only static Settings overlay declares the gesture unavailable to the dashboard and search, and provides a non-interactive, localised unavailable page for saved or forced links. Only this trusted build-input path is excluded from automatic RRO generation, so its XML uses Settings' own localised strings; enforcement for other overlays stays unchanged. Other Safety settings and the provider's normal failures remain unchanged. The direct-page resource is necessary because upstream display callbacks can query the provider even when a controller reports unavailable.

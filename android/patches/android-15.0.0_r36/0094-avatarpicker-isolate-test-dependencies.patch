@@ -1,0 +1,47 @@
+diff --git a/packages/apps/AvatarPicker/Android.bp b/packages/apps/AvatarPicker/Android.bp
+--- a/packages/apps/AvatarPicker/Android.bp
++++ b/packages/apps/AvatarPicker/Android.bp
+@@ -33,10 +33,6 @@
+         "androidx.core_core-ktx",
+         "androidx.recyclerview_recyclerview",
+         "com.google.android.material_material",
+-        "androidx.test.ext.junit",
+-        "androidx.test.ext.truth",
+-        "androidx.test.rules",
+-        "androidx.test.runner",
+
+         "androidx.activity_activity-compose",
+         "androidx.annotation_annotation",
+@@ -125,6 +121,8 @@
+         "androidx.test.espresso.core",
+         "androidx.test.rules",
+         "androidx.test.ext.junit",
++        "androidx.test.ext.truth",
++        "androidx.test.runner",
+         "androidx.preference_preference",
+         "mockito-target-minus-junit4",
+         "platform-test-annotations",
+@@ -155,6 +153,8 @@
+
+         "androidx.test.runner",
+         "androidx.test.ext.junit",
++        "androidx.test.ext.truth",
++        "androidx.test.rules",
+
+         "androidx.compose.runtime_runtime",
+         "androidx.compose.ui_ui-test-junit4",
+diff --git a/packages/apps/AvatarPicker/src/main/java/com/android/avatarpicker/data/IllustrationsRepository.kt b/packages/apps/AvatarPicker/src/main/java/com/android/avatarpicker/data/IllustrationsRepository.kt
+--- a/packages/apps/AvatarPicker/src/main/java/com/android/avatarpicker/data/IllustrationsRepository.kt
++++ b/packages/apps/AvatarPicker/src/main/java/com/android/avatarpicker/data/IllustrationsRepository.kt
+@@ -18,10 +18,10 @@
+
+ import android.content.res.Resources
+ import androidx.annotation.ArrayRes
++import androidx.annotation.VisibleForTesting
+ import androidx.core.content.res.getResourceIdOrThrow
+ import com.android.avatarpicker.R
+ import com.android.avatarpicker.data.entity.ResourceEntity
+-import com.google.common.annotations.VisibleForTesting
+
+ class IllustrationsRepository(private val resources: Resources) {
+     @VisibleForTesting
