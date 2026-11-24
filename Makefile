@@ -645,6 +645,10 @@ android15-telecom-preopt-test:
 android15-avatarpicker-test:
 	python3 ./android/scripts/android15-avatarpicker-check.py --self-test
 
+.PHONY: android15-sdk-library-context-test
+android15-sdk-library-context-test:
+	python3 ./android/scripts/android15-sdk-library-context-check.py --self-test
+
 .PHONY: android15-swiftshader-workers-test
 android15-swiftshader-workers-test:
 	./android/scripts/android15-swiftshader-workers-test.sh

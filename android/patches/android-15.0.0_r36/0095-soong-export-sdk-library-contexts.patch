@@ -1,0 +1,120 @@
+diff --git a/build/soong/java/sdk_library.go b/build/soong/java/sdk_library.go
+--- a/build/soong/java/sdk_library.go
++++ b/build/soong/java/sdk_library.go
+@@ -1225,6 +1225,14 @@
+ 	return nil
+ }
+
++// To satisfy the UsesLibraryDependency interface
++func (module *SdkLibrary) ClassLoaderContexts() dexpreopt.ClassLoaderContextMap {
++	if module.implLibraryModule != nil {
++		return module.implLibraryModule.ClassLoaderContexts()
++	}
++	return nil
++}
++
+ func (module *SdkLibrary) getGeneratedApiScopes(ctx android.EarlyModuleContext) apiScopes {
+ 	// Check to see if any scopes have been explicitly enabled. If any have then all
+ 	// must be.
+diff --git a/build/soong/java/sdk_library_test.go b/build/soong/java/sdk_library_test.go
+--- a/build/soong/java/sdk_library_test.go
++++ b/build/soong/java/sdk_library_test.go
+@@ -22,6 +22,7 @@
+ 	"testing"
+
+ 	"android/soong/android"
++	"android/soong/dexpreopt"
+ )
+
+ func TestJavaSdkLibrary(t *testing.T) {
+@@ -1411,6 +1412,90 @@
+ 	`)
+ }
+
++func TestSdkLibraryClassLoaderContexts(t *testing.T) {
++	result := android.GroupFixturePreparers(
++		prepareForJavaTest,
++		PrepareForTestWithJavaSdkLibraryFiles,
++		FixtureWithLastReleaseApis("base", "mock", "leaf", "optional", "runtime", "api-only"),
++	).RunTestWithBp(t, `
++		java_sdk_library { name: "base", srcs: ["a.java"], sdk_version: "current" }
++		java_sdk_library { name: "leaf", srcs: ["a.java"], sdk_version: "current" }
++		java_sdk_library { name: "optional", srcs: ["a.java"], sdk_version: "current" }
++		java_sdk_library {
++			name: "mock",
++			srcs: ["a.java"],
++			sdk_version: "current",
++			impl_only_libs: ["leaf.impl"],
++		}
++		java_library {
++			name: "optional-helper", srcs: ["a.java"], sdk_version: "current",
++			optional_uses_libs: ["optional"],
++		}
++		java_sdk_library {
++			name: "runtime",
++			srcs: ["a.java"],
++			sdk_version: "current",
++			impl_only_libs: ["base.impl", "mock.impl"],
++			impl_only_static_libs: ["optional-helper"],
++		}
++		java_sdk_library {
++			name: "api-only", srcs: ["a.java"], sdk_version: "current", api_only: true,
++		}
++		android_app {
++			name: "required-app", srcs: ["a.java"], sdk_version: "current",
++			uses_libs: ["runtime"], enforce_uses_libs: true,
++		}
++		android_app {
++			name: "optional-app", srcs: ["a.java"], sdk_version: "current",
++			optional_uses_libs: ["runtime"], enforce_uses_libs: true,
++		}
++		android_app {
++			name: "stub-app", srcs: ["a.java"], sdk_version: "current",
++			static_libs: ["runtime.stubs"], enforce_uses_libs: true,
++		}
++	`)
++	sdk := result.ModuleForTests("runtime", "android_common").Module().(*SdkLibrary)
++	impl := result.ModuleForTests("runtime.impl", "android_common").Module().(*Library)
++	required, optional := sdk.ClassLoaderContexts().UsesLibs()
++	android.AssertDeepEquals(t, "SDK required runtime dependencies", []string{"base", "mock"}, required)
++	android.AssertDeepEquals(t, "SDK optional runtime dependencies", []string{"optional"}, optional)
++	android.AssertDeepEquals(t, "SDK exports complete implementation context", impl.ClassLoaderContexts(), sdk.ClassLoaderContexts())
++	contexts := sdk.ClassLoaderContexts()[dexpreopt.AnySdkVersion]
++	for _, context := range contexts {
++		if context.Name == "mock" {
++			if len(context.Subcontexts) != 1 || context.Subcontexts[0].Name != "leaf" {
++				t.Fatalf("nested runtime dependency lost: %#v", context.Subcontexts)
++			}
++		}
++	}
++	for _, test := range []struct {
++		name     string
++		optional bool
++	}{
++		{"required-app", false}, {"optional-app", true},
++	} {
++		app := result.ModuleForTests(test.name, "android_common")
++		module := app.Module().(*AndroidApp)
++		root := module.dexpreopter.classLoaderContexts[dexpreopt.AnySdkVersion]
++		if len(root) != 1 || root[0].Name != "runtime" || root[0].Optional != test.optional {
++			t.Fatalf("SDK dependency flattened or changed: %#v", root)
++		}
++		android.AssertDeepEquals(t, "app retains complete SDK subtree", contexts, root[0].Subcontexts)
++		if !module.dexpreopter.enforceUsesLibs {
++			t.Fatal("uses-library verification was disabled")
++		}
++		app.Rule("dexpreopt")
++	}
++	api := result.ModuleForTests("api-only", "android_common").Module().(*SdkLibrary)
++	if len(api.ClassLoaderContexts()) != 0 {
++		t.Fatal("API-only SDK acquired implementation dependencies")
++	}
++	stub := result.ModuleForTests("stub-app", "android_common").Module().(*AndroidApp)
++	if len(stub.dexpreopter.classLoaderContexts[dexpreopt.AnySdkVersion]) != 0 {
++		t.Fatal("static stubs pulled in the SDK runtime library")
++	}
++}
++
+ func TestSdkLibraryDependency(t *testing.T) {
+ 	result := android.GroupFixturePreparers(
+ 		prepareForJavaTest,

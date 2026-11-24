@@ -88,6 +88,27 @@ python3 android/scripts/android15-avatarpicker-check.py \
 
 On the rebuilt image, retain `cmd package art dump com.android.avatarpicker`, launch `com.android.avatarpicker.FULL_SCREEN_ACTIVITY`, inspect the picker and return Home. Require the packaged context to remain usable, unchanged process identities where required, and complete pre/post runtime checks with full logs/inspect and available ANR/DropBox reports. Runtime history rejects an explicit context-out-of-date diagnosis for the packaged AvatarPicker OAT. Fresh qualification and timed streaming remain independent gates. This correction does not establish the cause or resolution of earlier startup-health failures or ANRs.
 
+### Android 15 SDK library contexts
+
+Source SDK libraries expose the complete class-loader context of their runtime implementation. Required, optional and nested dependencies retain their paths, ordering and flags. API-only libraries and static stub consumers retain their existing handling. Browser2 keeps its `android.test.runner` requirement; its precompiled context includes that library's `android.test.base` and `android.test.mock` subtree, matching the runtime declaration. Manifests, compiler filters and ART verification remain unchanged.
+
+Run `make android15-sdk-library-context-test` for the actual forwarding method, stock negative control, patch application and artefact rejection cases. The repository patch also adds `TestSdkLibraryClassLoaderContexts` to AOSP's native Soong Java suite. Run that suite with the pinned Go toolchain and workspace before accepting the build.
+
+After rebuilding, validate the resolved contexts:
+
+```sh
+royd_browser=.work/android-src-15/out/soong/.intermediates/packages/apps/Browser2/Browser2/android_common
+python3 android/scripts/android15-sdk-library-context-check.py \
+  .work/android-src-15/out/soong/dexpreopt.config \
+  "$royd_browser/dexpreopt/Browser2/dexpreopt.config" \
+  .work/android-src-15/out/soong/.intermediates/frameworks/base/test-runner/android.test.runner.impl/android_common/dexpreopt/android.test.runner/dexpreopt.config \
+  "$royd_browser/manifest_fixer/AndroidManifest.xml" \
+  "$royd_browser/enforce_uses_libraries.status" \
+  .work/android-src-15/frameworks/base/data/etc/platform.xml
+```
+
+On the rebuilt image, retain `cmd package art dump org.chromium.webview_shell`, exercise the ordinary WebView activity and require the packaged OAT to remain usable without forced compilation. Runtime history rejects a context-out-of-date diagnosis for the packaged Browser2 OAT. Inspect complete logs for other context regressions and preserve the independent AvatarPicker and Telecom checks, full runtime/Binder qualification and timed streaming. These checks do not establish a speed advantage or explain historical startup-health failures or ANRs.
+
 ### Android 15 emergency Settings
 
 The product omits EmergencyInfo's gesture provider. Its SDK35-only static Settings overlay declares the gesture unavailable to the dashboard and search, and provides a non-interactive, localised unavailable page for saved or forced links. Only this trusted build-input path is excluded from automatic RRO generation, so its XML uses Settings' own localised strings; enforcement for other overlays stays unchanged. Other Safety settings and the provider's normal failures remain unchanged. The direct-page resource is necessary because upstream display callbacks can query the provider even when a controller reports unavailable.

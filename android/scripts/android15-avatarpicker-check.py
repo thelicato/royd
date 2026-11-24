@@ -120,7 +120,7 @@ else:raise SystemExit(97)
         for history, expected in [('', 0),
                 ('artd: /system/priv-app/AvatarPicker/oat/x86_64/AvatarPicker.odex is kOatContextOutOfDate with filter verify', 1),
                 ('artd: /system/priv-app/AvatarPicker/oat/x86_64/AvatarPicker.odex is kOatUpToDate', 0),
-                ('artd: /product/app/Browser2/oat/x86_64/Browser2.odex is kOatContextOutOfDate with filter verify', 0)]:
+                ('artd: /product/app/Unrelated/oat/x86_64/Unrelated.odex is kOatContextOutOfDate with filter verify', 0)]:
             env = dict(os.environ, PATH=str(bins) + os.pathsep + os.environ['PATH'],
                        AVATAR_TEST_HISTORY=history)
             result = subprocess.run([str(ROOT / 'runtime/scripts/assert-android15-log-history.sh'),

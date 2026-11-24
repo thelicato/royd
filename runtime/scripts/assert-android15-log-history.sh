@@ -118,6 +118,11 @@ if grep -Eq '/system/priv-app/AvatarPicker/oat/[[:alnum:]_]+/AvatarPicker\.odex 
     "$container" >&2
   exit 1
 fi
+if grep -Eq '/product/app/Browser2/oat/[[:alnum:]_]+/Browser2\.odex is kOatContextOutOfDate' <"$history"; then
+  printf 'error: Android 15 rejected the packaged Browser2 class-loader context in %s\n' \
+    "$container" >&2
+  exit 1
+fi
 if grep -Fq 'No mount point entry for /data' <"$history"; then
   printf 'error: Android 15 queried an unavailable physical data-storage device in %s\n' "$container" >&2
   exit 1
