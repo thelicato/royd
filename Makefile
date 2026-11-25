@@ -653,6 +653,10 @@ android15-sdk-library-context-test:
 android15-debuggerd-dumpability-test:
 	python3 ./android/scripts/android15-debuggerd-dumpability-check.py --self-test
 
+.PHONY: android15-surface-barrier-test
+android15-surface-barrier-test:
+	PYTHONDONTWRITEBYTECODE=1 python3 ./android/scripts/android15-surface-barrier-check.py --self-test
+
 .PHONY: android15-swiftshader-workers-test
 android15-swiftshader-workers-test:
 	./android/scripts/android15-swiftshader-workers-test.sh

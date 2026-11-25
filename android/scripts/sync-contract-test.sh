@@ -41,6 +41,9 @@ case "$1" in
       "$ROYD_SYNC_FREEZER_FIXTURES/../../../patches/android-15.0.0_r36/0096-debuggerd-restore-secure-container-dumpability.patch" \
       system/core/debuggerd/
     python3 "$ROYD_SYNC_FREEZER_FIXTURES/SettingsSearchPatchFixture.py" \
+      "$ROYD_SYNC_FREEZER_FIXTURES/../../../patches/android-15.0.0_r36/0097-surfaceflinger-producer-aware-buffer-barriers.patch" \
+      frameworks/native/services/surfaceflinger/
+    python3 "$ROYD_SYNC_FREEZER_FIXTURES/SettingsSearchPatchFixture.py" \
       "$ROYD_SYNC_FREEZER_FIXTURES/../../../patches/android-15.0.0_r36/0082-swiftshader-bound-low-memory-workers.patch" \
       external/swiftshader/
     python3 "$ROYD_SYNC_FREEZER_FIXTURES/SettingsSearchPatchFixture.py" \

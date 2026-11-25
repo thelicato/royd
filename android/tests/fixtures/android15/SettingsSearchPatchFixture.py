@@ -11,6 +11,8 @@ def sources(patch, after=False, prefixes=('packages/apps/Settings/',)):
         header, *lines = section.splitlines()
         path = header.split(' b/', 1)[1]
         assert path.startswith(prefixes) and '..' not in Path(path).parts
+        if not after and any(line.startswith('new file mode ') for line in lines):
+            continue
         rows = {}
         old = new = None
         last_kind = None

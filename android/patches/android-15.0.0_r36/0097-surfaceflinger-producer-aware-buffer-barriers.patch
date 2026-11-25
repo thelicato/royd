@@ -1,0 +1,173 @@
+diff --git a/frameworks/native/services/surfaceflinger/FrontEnd/BufferBarrier.h b/frameworks/native/services/surfaceflinger/FrontEnd/BufferBarrier.h
+new file mode 100644
+--- /dev/null
++++ b/frameworks/native/services/surfaceflinger/FrontEnd/BufferBarrier.h
+@@ -0,0 +1,53 @@
++/*
++ * Copyright 2026 royd contributors
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#pragma once
++
++#include <cstdint>
++
++namespace android::surfaceflinger::frontend {
++
++// A frame number is meaningful only within the producer that assigned it.
++struct BufferSequence {
++    uint32_t producerId;
++    uint64_t frameNumber;
++};
++
++constexpr BufferSequence latestBufferSequence(BufferSequence current, BufferSequence candidate) {
++    if (candidate.producerId > current.producerId ||
++        (candidate.producerId == current.producerId &&
++         candidate.frameNumber > current.frameNumber)) {
++        return candidate;
++    }
++    return current;
++}
++
++constexpr bool satisfiesBufferBarrier(BufferSequence applied, BufferSequence required) {
++    return applied.producerId == required.producerId &&
++            applied.frameNumber >= required.frameNumber;
++}
++
++struct BufferReadyToPresent {
++    BufferSequence sequence;
++    bool hasExplicitFrameNumber;
++
++    constexpr bool satisfies(BufferSequence required) const {
++        // Retain the stock same-flush bypass for buffers without a frame number.
++        return !hasExplicitFrameNumber || satisfiesBufferBarrier(sequence, required);
++    }
++};
++
++} // namespace android::surfaceflinger::frontend
+diff --git a/frameworks/native/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp b/frameworks/native/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp
+--- a/frameworks/native/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp
++++ b/frameworks/native/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp
+@@ -26,6 +26,7 @@
+
+ #include <scheduler/Fps.h>
+
++#include "BufferBarrier.h"
+ #include "Layer.h"
+ #include "LayerCreationArgs.h"
+ #include "LayerLog.h"
+@@ -222,8 +223,11 @@
+                                                              /*overwrite=*/false);
+             }
+
+-            barrierProducerId = std::max(bufferData->producerId, barrierProducerId);
+-            barrierFrameNumber = std::max(bufferData->frameNumber, barrierFrameNumber);
++            const BufferSequence latest =
++                    latestBufferSequence({barrierProducerId, barrierFrameNumber},
++                                         {bufferData->producerId, bufferData->frameNumber});
++            barrierProducerId = latest.producerId;
++            barrierFrameNumber = latest.frameNumber;
+         }
+
+         const bool newBufferFormatOpaque = LayerSnapshot::isOpaqueFormat(
+diff --git a/frameworks/native/services/surfaceflinger/FrontEnd/TransactionHandler.cpp b/frameworks/native/services/surfaceflinger/FrontEnd/TransactionHandler.cpp
+--- a/frameworks/native/services/surfaceflinger/FrontEnd/TransactionHandler.cpp
++++ b/frameworks/native/services/surfaceflinger/FrontEnd/TransactionHandler.cpp
+@@ -112,15 +112,12 @@
+     readyToApplyTransaction.traverseStatesWithBuffers([&](const layer_state_t& state) {
+         const bool frameNumberChanged =
+                 state.bufferData->flags.test(BufferData::BufferDataChange::frameNumberChanged);
+-        if (frameNumberChanged) {
+-            flushState.bufferLayersReadyToPresent.emplace_or_replace(state.surface.get(),
+-                                                                     state.bufferData->frameNumber);
+-        } else {
+-            // Barrier function only used for BBQ which always includes a frame number.
+-            // This value only used for barrier logic.
+-            flushState.bufferLayersReadyToPresent
+-                    .emplace_or_replace(state.surface.get(), std::numeric_limits<uint64_t>::max());
+-        }
++        // BBQ always includes a frame number. For other producers, preserve the stock
++        // same-flush barrier bypass when no explicit frame number was supplied.
++        flushState.bufferLayersReadyToPresent.emplace_or_replace(
++                state.surface.get(),
++                BufferReadyToPresent{{state.bufferData->producerId, state.bufferData->frameNumber},
++                                     frameNumberChanged});
+     });
+ }
+
+diff --git a/frameworks/native/services/surfaceflinger/FrontEnd/TransactionHandler.h b/frameworks/native/services/surfaceflinger/FrontEnd/TransactionHandler.h
+--- a/frameworks/native/services/surfaceflinger/FrontEnd/TransactionHandler.h
++++ b/frameworks/native/services/surfaceflinger/FrontEnd/TransactionHandler.h
+@@ -22,6 +22,7 @@
+ #include <vector>
+
+ #include <LocklessQueue.h>
++#include "BufferBarrier.h"
+ #include <TransactionState.h>
+ #include <android-base/thread_annotations.h>
+ #include <ftl/small_map.h>
+@@ -38,8 +39,8 @@
+         TransactionState* transaction;
+         bool firstTransaction = true;
+         nsecs_t queueProcessTime = 0;
+-        // Layer handles that have transactions with buffers that are ready to be applied.
+-        ftl::SmallMap<IBinder* /* binder address */, uint64_t /* framenumber */, 15>
++        // Layer handles that have transactions with buffers ready to be applied.
++        ftl::SmallMap<IBinder* /* binder address */, BufferReadyToPresent, 15>
+                 bufferLayersReadyToPresent = {};
+         // Tracks the queue with an unsignaled buffer. This is used to handle
+         // LatchUnsignaledConfig::AutoSingleLayer to ensure we only apply an unsignaled buffer
+diff --git a/frameworks/native/services/surfaceflinger/SurfaceFlinger.cpp b/frameworks/native/services/surfaceflinger/SurfaceFlinger.cpp
+--- a/frameworks/native/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/frameworks/native/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -142,6 +142,7 @@
+ #include "FpsReporter.h"
+ #include "FrameTimeline/FrameTimeline.h"
+ #include "FrameTracer/FrameTracer.h"
++#include "FrontEnd/BufferBarrier.h"
+ #include "FrontEnd/LayerCreationArgs.h"
+ #include "FrontEnd/LayerHandle.h"
+ #include "FrontEnd/LayerLifecycleManager.h"
+@@ -4660,16 +4661,23 @@
+                         return TraverseBuffersReturnValues::DELETE_AND_CONTINUE_TRAVERSAL;
+                     }
+
+-                    if (layer->barrierFrameNumber < s.bufferData->barrierFrameNumber) {
++                    const frontend::BufferSequence required{s.bufferData->producerId,
++                                                            s.bufferData->barrierFrameNumber};
++                    const frontend::BufferSequence applied{layer->barrierProducerId,
++                                                           layer->barrierFrameNumber};
++                    if (!frontend::satisfiesBufferBarrier(applied, required)) {
+                         const bool willApplyBarrierFrame =
+-                                flushState.bufferLayersReadyToPresent.contains(s.surface.get()) &&
+-                                ((flushState.bufferLayersReadyToPresent.get(s.surface.get()) >=
+-                                  s.bufferData->barrierFrameNumber));
++                                flushState.bufferLayersReadyToPresent.get(s.surface.get())
++                                        .transform([&](const frontend::BufferReadyToPresent& buffer) {
++                                            return buffer.satisfies(required);
++                                        })
++                                        .value_or(false);
+                         if (!willApplyBarrierFrame) {
+-                            SFTRACE_FORMAT("NotReadyBarrier %s barrierFrameNumber:%" PRId64
+-                                           " > %" PRId64,
+-                                           layer->name.c_str(), layer->barrierFrameNumber,
+-                                           s.bufferData->barrierFrameNumber);
++                            SFTRACE_FORMAT("NotReadyBarrier %s producerId:%u frameNumber:%" PRIu64
++                                           " > producerId:%u frameNumber:%" PRIu64,
++                                           layer->name.c_str(), applied.producerId,
++                                           applied.frameNumber, required.producerId,
++                                           required.frameNumber);
+                             ready = TransactionReadiness::NotReadyBarrier;
+                             return TraverseBuffersReturnValues::STOP_TRAVERSAL;
+                         }

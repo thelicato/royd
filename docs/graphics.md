@@ -89,6 +89,10 @@ docker exec "$container" env ROYD_CONTAINER=1 timeout 15 "$probe_dir/probe" 2 2 
 
 Arguments are wait count, swapchain count and explicit diagnostic wait submission. The last two cases exercise the positive control without relying on the loader fix. The probe requires the CPU SwiftShader identity, real ImageReader swapchains, pending imported binary-semaphore producers and exact red/green pixel readback. Its host-signal receipt assertion targets this known synchronous SwiftShader path, not generic Vulkan return latency or every renderer. No wait lacking a pending signal is submitted. Retain command exits, source/ELF checksums, full logs/inspect and pre/post runtime checks before removing the owned container. Repository contracts alone do not qualify the rebuilt path or ordinary-app permissions.
 
+## SurfaceFlinger buffer hand-off ordering
+
+Android 15 tracks a buffer's producer ID and frame number together. A replacement producer can start again at frame one, so the old producer's high frame number cannot advance the new producer's frontier or satisfy its buffer barrier. A pending buffer in the same transaction flush satisfies an explicit barrier only when its producer matches and its frame number has reached the barrier. The existing bypass for buffers without explicit frame numbers remains, as do stale-buffer release, backpressure and fence checks. `make android15-surface-barrier-test` exercises the sequence rules and checks that the owned AOSP patch is wired into both merge and readiness paths. Live graphical validation must also check the barrier's commit order and final captured pixels.
+
 ## Android 15 Settings splash and hand-off attribution
 
 A stock opaque Settings splash can cover application buffers that continue advancing. Captured main-thread HWUI waits have overlapped BufferQueue dequeue backpressure, followed by Binder/BLAST condition signalling and queue progress. This explains the specific observed transitions and waits; it does not establish continuous visual quality, bounded launch latency or the causes of historical ANRs/watchdogs.
