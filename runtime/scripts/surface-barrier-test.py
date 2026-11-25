@@ -73,9 +73,9 @@ try:
    pixel=tuple(raw)
    observations.append(dict(kind='basic' if index==0 else 'barrier',values=values,screenshot=filename,size=size,pixel_at_96_192=pixel,screenshot_sha256=hashlib.sha256((out/filename).read_bytes()).hexdigest()))
    native.stdin.write(b'x');native.stdin.flush()
-  last=line();assert last.startswith('RESULT barrier_rounds=3 early_commits=')
+  last=line();assert last.strip()=='RESULT barrier_rounds=3 early_commits=0',last
   native.stdin.close();assert native.wait(timeout=10)==0
- assert observations[0]['pixel_at_96_192']==(0,0,255),observations[0]
+ assert observations[0]['values']['complete']==1 and observations[0]['pixel_at_96_192']==(0,0,255),observations[0]
  assert all(v['values']['dependent_before_prerequisite']==0 and v['pixel_at_96_192']==(0,0,255) for v in observations[1:]),observations
  after=run(dexec('sh','-c',identity));(out/'system-server-after.log').write_bytes(after)
  def ident(text):

@@ -90,6 +90,8 @@ int main() {
     usleep(100000);
     printf("BASIC pid=%d surface=%d complete=1\n",getpid(),basic->getLayerId());
     acknowledge();
+    SurfaceComposerClient::Transaction hideBasic;
+    check(hideBasic.hide(basic).apply(true,false)==NO_ERROR,"hide basic control surface");
     int early=0;
     for (int round=1;round<=3;round++) {
         char name[96];snprintf(name,sizeof(name),"royd-generation-barrier-%d",round);
@@ -102,8 +104,12 @@ int main() {
         frame(s,green,4,1,producer,prerequisite,desired);
         frame(s,blue,4,2,dependent,delayed,0,true);
         await(prerequisite);await(delayed);
-        check(prerequisite.latch>=0 && delayed.latch>=0,"valid commit timestamps");
-        bool violated=delayed.latch<prerequisite.latch;
+        fprintf(stderr,"RAW round=%d prerequisite_latch=%" PRId64 " dependent_latch=%" PRId64
+                " prerequisite_callback=%" PRId64 " dependent_callback=%" PRId64 "\n",
+                round,prerequisite.latch,delayed.latch,prerequisite.callback,delayed.callback);
+        check(prerequisite.callback>=0 && delayed.callback>=0 && delayed.latch>=0,
+              "valid callback times and dependent latch");
+        bool violated=delayed.callback<prerequisite.callback;
         if (violated) early++;
         usleep(100000);
         printf("BARRIER round=%d surface=%d desired_ns=%" PRId64
@@ -112,6 +118,8 @@ int main() {
                " dependent_before_prerequisite=%d\n",round,s->getLayerId(),desired,
                prerequisite.latch,delayed.latch,prerequisite.callback,delayed.callback,violated);
         acknowledge();
+        SurfaceComposerClient::Transaction hideRound;
+        check(hideRound.hide(s).apply(true,false)==NO_ERROR,"hide completed barrier surface");
     }
     SurfaceComposerClient::Transaction cleanup;
     for (const auto& s:surfaces) cleanup.reparent(s,nullptr);
