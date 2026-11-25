@@ -38,6 +38,9 @@ case "$1" in
       "$ROYD_SYNC_FREEZER_FIXTURES/../../../patches/android-15.0.0_r36/0095-soong-export-sdk-library-contexts.patch" \
       build/soong/java/
     python3 "$ROYD_SYNC_FREEZER_FIXTURES/SettingsSearchPatchFixture.py" \
+      "$ROYD_SYNC_FREEZER_FIXTURES/../../../patches/android-15.0.0_r36/0096-debuggerd-restore-secure-container-dumpability.patch" \
+      system/core/debuggerd/
+    python3 "$ROYD_SYNC_FREEZER_FIXTURES/SettingsSearchPatchFixture.py" \
       "$ROYD_SYNC_FREEZER_FIXTURES/../../../patches/android-15.0.0_r36/0082-swiftshader-bound-low-memory-workers.patch" \
       external/swiftshader/
     python3 "$ROYD_SYNC_FREEZER_FIXTURES/SettingsSearchPatchFixture.py" \

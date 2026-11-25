@@ -649,6 +649,10 @@ android15-avatarpicker-test:
 android15-sdk-library-context-test:
 	python3 ./android/scripts/android15-sdk-library-context-check.py --self-test
 
+.PHONY: android15-debuggerd-dumpability-test
+android15-debuggerd-dumpability-test:
+	python3 ./android/scripts/android15-debuggerd-dumpability-check.py --self-test
+
 .PHONY: android15-swiftshader-workers-test
 android15-swiftshader-workers-test:
 	./android/scripts/android15-swiftshader-workers-test.sh

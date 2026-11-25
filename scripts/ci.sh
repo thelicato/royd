@@ -82,6 +82,7 @@ run ./android/scripts/android15-settings-printing-container-test.sh
 run python3 ./android/scripts/android15-telecom-preopt-check.py --self-test
 run python3 ./android/scripts/android15-avatarpicker-check.py --self-test
 run python3 ./android/scripts/android15-sdk-library-context-check.py --self-test
+run python3 ./android/scripts/android15-debuggerd-dumpability-check.py --self-test
 run ./android/scripts/android15-swiftshader-workers-test.sh
 run ./android/scripts/android15-vulkan-present-test.sh
 run ./android/scripts/android15-networkmonitor-wifi-container-test.sh

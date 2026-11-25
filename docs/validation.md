@@ -1,5 +1,7 @@
 # Runtime validation
 
+`make android15-debuggerd-dumpability-test` compiles the applied debuggerd restoration code with mocked kernel operations. It checks exact container and `ENOENT` gates, saved dumpability values, conservative mode 0 restoration, error propagation and a bounded on-demand marker. Runtime failure-history checks reject debuggerd dumpability or ptracer restoration failures. Host and image validation must separately exercise diagnostic capture without changing host core-dump policy.
+
 Use these optional host tools to validate an imported royd image and retain reproducible evidence. Basic runtime assertions use Docker and commands already inside Android; ADB is required by the dedicated ADB/streaming gates. Choose fresh evidence directories and disposable resources for each run. A local pass establishes only the named image, host and workload, not general support. See [known limitations](known-limitations.md), [runtime qualification](runtime-qualification.md) and [support policy](support-policy.md).
 
 ## Single-instance smoke test

@@ -1,0 +1,46 @@
+diff --git a/system/core/debuggerd/handler/debuggerd_handler.cpp b/system/core/debuggerd/handler/debuggerd_handler.cpp
+--- a/system/core/debuggerd/handler/debuggerd_handler.cpp
++++ b/system/core/debuggerd/handler/debuggerd_handler.cpp
+@@ -89,6 +89,19 @@
+   return syscall(__NR_gettid);
+ }
+
++// Credential changes may select Linux's root-only dump mode (2), which
++// PR_GET_DUMPABLE reports but PR_SET_DUMPABLE cannot restore. In an explicit
++// container without kernel SELinux, finish diagnostics non-dumpable instead.
++static bool royd_disable_secure_dumpability(int original_dumpable) {
++  if (original_dumpable != 2) return false;
++  const int saved_errno = errno;
++  const char* container = getenv("ROYD_CONTAINER");
++  const bool disable = container != nullptr && strcmp(container, "1") == 0 &&
++                       access("/sys/fs/selinux/enforce", F_OK) != 0 && errno == ENOENT;
++  errno = saved_errno;
++  return disable;
++}
++
+ static bool property_parse_bool(const char* name) {
+   const prop_info* pi = __system_property_find(name);
+   if (!pi) return false;
+@@ -776,9 +789,20 @@
+   // and then wait for it to terminate.
+   futex_wait(&thread_info.pseudothread_tid, child_pid);
+
+-  // Restore PR_SET_DUMPABLE to its original value.
+-  if (prctl(PR_SET_DUMPABLE, orig_dumpable) != 0) {
++  // Mode 2 cannot be set through prctl. Do not leave diagnostic ptrace access
++  // enabled when the container inherited this root-only core-dump policy.
++  const bool royd_secure_dumpable = royd_disable_secure_dumpability(orig_dumpable);
++  if (prctl(PR_SET_DUMPABLE, royd_secure_dumpable ? 0 : orig_dumpable) != 0) {
+     fatal_errno("failed to restore dumpable");
++  }
++  if (royd_secure_dumpable) {
++    // The existing crash mutex serialises this signal-handler path.
++    static bool logged = false;
++    if (!logged) {
++      logged = true;
++      async_safe_format_log(ANDROID_LOG_INFO, "libc",
++                            "ROYD: disabling inherited root-only dumpability after diagnostics");
++    }
+   }
+
+   // Restore PR_SET_PTRACER to its original value.

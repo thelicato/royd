@@ -213,6 +213,10 @@ if grep -Eq \
   printf 'error: Android 15 misclassified a TCP diagnostic netlink error in %s\n' "$container" >&2
   exit 1
 fi
+if grep -Eq 'libc[[:space:]]*: failed to (set dumpable|restore dumpable|restore traceable):' <"$history"; then
+  printf 'error: Android 15 debuggerd could not restore diagnostic access in %s\n' "$container" >&2
+  exit 1
+fi
 if grep -Fq 'Watchdog: Failed to write to /proc/sysrq-trigger' <"$history"; then
   printf 'error: Android 15 Watchdog attempted host SysRq diagnostics in %s\n' "$container" >&2
   exit 1
