@@ -53,18 +53,22 @@ policy_command() {
  docker exec "$container" cat "${policy_directories[$role]}/command-$phase" >"$output/policy-command-$role-$phase.txt"
 }
 policy_snapshot() {
- local phase=$1 role=$2 package
- docker exec "$container" timeout 15 cmd connectivity get-chain3-enabled >"$output/phase-$phase/chain.log"
+ local phase=$1 role=$2 package job failed=0
+ local -a jobs=()
+ docker exec "$container" timeout 15 cmd connectivity get-chain3-enabled >"$output/phase-$phase/chain.log" & jobs+=("$!")
  for package in org.royd.networkprobe org.royd.networkcontrol; do
-  docker exec "$container" timeout 15 cmd connectivity get-package-networking-enabled "$package" >"$output/phase-$phase/rule-$package.log"
+  docker exec "$container" timeout 15 cmd connectivity get-package-networking-enabled "$package" >"$output/phase-$phase/rule-$package.log" & jobs+=("$!")
  done
- docker exec "$container" timeout 15 dumpsys connectivity trafficcontroller >"$output/phase-$phase/bpf.log"
- docker exec "$container" timeout 15 am get-uid-state "${policy_uids[$role]}" >"$output/phase-$phase/uid-state-before.log"
+ docker exec "$container" timeout 15 dumpsys connectivity trafficcontroller >"$output/phase-$phase/bpf.log" & jobs+=("$!")
+ docker exec "$container" timeout 15 am get-uid-state "${policy_uids[$role]}" >"$output/phase-$phase/uid-state-before.log" & jobs+=("$!")
+ for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+ [ "$failed" = 0 ] || return 1
  grep -Fxq '10 (SERVICE)' "$output/phase-$phase/uid-state-before.log"
 }
 policy_workload() {
  policy_owner
- local role package apk component phase uid pid
+ local role package apk component phase uid pid job failed
+ local -a capture_jobs
  policy_packages=(org.royd.networkprobe org.royd.networkcontrol)
  policy_uids=() policy_pids=() policy_directories=()
  docker exec "$container" timeout 15 cmd connectivity get-chain3-enabled >"$output/policy-initial-chain.log"
@@ -118,9 +122,12 @@ policy_workload() {
   observe_snapshot "p$phase-after"
   [ "$(docker exec "$container" pidof "${policy_packages[$role]}")" = "${policy_pids[$role]}" ]
   [ "$(docker exec "$container" stat -c %u "${policy_directories[$role]}/phase-$phase.json")" = "${policy_uids[$role]}" ]
-  docker exec "$container" cat "/proc/${policy_pids[$role]}/status" >"$output/phase-$phase/proc-status.log"
-  docker exec "$container" cat "/proc/${policy_pids[$role]}/cgroup" >"$output/phase-$phase/cgroup.log"
-  docker exec "$container" timeout 15 am get-uid-state "${policy_uids[$role]}" >"$output/phase-$phase/uid-state-after.log"
+  capture_jobs=() failed=0
+  docker exec "$container" cat "/proc/${policy_pids[$role]}/status" >"$output/phase-$phase/proc-status.log" & capture_jobs+=("$!")
+  docker exec "$container" cat "/proc/${policy_pids[$role]}/cgroup" >"$output/phase-$phase/cgroup.log" & capture_jobs+=("$!")
+  docker exec "$container" timeout 15 am get-uid-state "${policy_uids[$role]}" >"$output/phase-$phase/uid-state-after.log" & capture_jobs+=("$!")
+  for job in "${capture_jobs[@]}"; do wait "$job" || failed=1; done
+  [ "$failed" = 0 ] || return 1
   grep -Fxq '10 (SERVICE)' "$output/phase-$phase/uid-state-after.log"
  done
  PYTHONDONTWRITEBYTECODE=1 python3 "$root/runtime/tests/network-accounting/assess_policy.py" "$output" >"$output/policy-assessment.jsonl" 2>"$output/policy-assessment.log"
