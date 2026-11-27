@@ -20,13 +20,47 @@ def flow(label='finite-b-dropped', passed=0):
         value['before']['post']['quota'].update(limit=MAXIMUM,remaining=MAXIMUM)
         value['after']['post']['quota'].update(limit=MAXIMUM,remaining=MAXIMUM-IP_BYTES)
         value['remaining'] = MAXIMUM-IP_BYTES
+    elif label in ('finite-b-dropped','cancelled-system-dropped','exhausted-system-dropped'):
+        limit, remaining = ((2*IP_BYTES+100,100) if label == 'finite-b-dropped' else (1,1))
+        value['before']['post']['quota'].update(limit=limit,remaining=remaining)
+        value['after']['post']['quota'].update(limit=limit,remaining=0)
+    elif label == 'finite-a-send':
+        value['before']['post']['quota'].update(limit=2*IP_BYTES+100,remaining=2*IP_BYTES+100)
+        value['after']['post']['quota'].update(limit=2*IP_BYTES+100,remaining=IP_BYTES+100)
+        value['remaining'] = IP_BYTES+100
     return value
 
 
 class AlertPackets(unittest.TestCase):
     def test_finite_admitted_and_whole_drop(self):
         for passed in (0,1):
-            self.assertEqual(assess_alert_flow(flow(passed=passed))['admitted'],passed)
+            label = 'finite-a-send' if passed else 'finite-b-dropped'
+            self.assertEqual(assess_alert_flow(flow(label,passed))['admitted'],passed)
+
+    def test_hard_limit_callback_may_regrant_only_max_after_exact_denial(self):
+        for label in ('finite-b-dropped','cancelled-system-dropped','exhausted-system-dropped'):
+            item = flow(label)
+            item['after']['post']['quota'].update(generation=21,limit=MAXIMUM,remaining=MAXIMUM)
+            with self.subTest(label=label):
+                self.assertEqual(assess_alert_flow(item)['denied'],1)
+                with self.assertRaises(ValueError):assess_flow(item)
+
+    def test_hard_limit_regrant_cannot_hide_packet_or_policy_corruption(self):
+        mutations = [
+            lambda v:v['fixture'].append(dict(uid=v['uid'],step=v['step'])),
+            lambda v:v['after']['post']['quota'].update(limit=MAXIMUM-1),
+            lambda v:v['after']['post']['quota'].update(remaining=MAXIMUM-1),
+            lambda v:v['after']['post']['quota'].update(map_id=99),
+            lambda v:v['after']['post']['quota'].update(contention=1),
+            lambda v:v['before']['post']['quota'].update(remaining=IP_BYTES),
+            lambda v:v['after']['post']['quota_admitted'].update(bytes=101),
+            lambda v:v['after']['post']['observed'][1].update(skbs=1),
+            lambda v:v['after']['pre']['observed'][1].update(other_ip_skbs=1),
+        ]
+        for mutate in mutations:
+            item = flow();item['after']['post']['quota'].update(generation=21,limit=MAXIMUM,remaining=MAXIMUM)
+            mutate(item)
+            with self.subTest(mutate=mutate),self.assertRaises(ValueError):assess_alert_flow(item)
 
     def test_original_gate_still_rejects_callback_quota_replacement(self):
         item = flow('first-b-cross',1)
@@ -65,7 +99,7 @@ class AlertPackets(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'replayed MAX debit'):assess_alert_flow(item)
 
     def test_removed_quota_must_not_increase_admitted_counter(self):
-        item = flow(passed=1)
+        item = flow('removed-a-send',1)
         for side in ('before','after'):
             item[side]['post']['quota'].update(present=False,limit=0,remaining=0,generation=0)
         item['after']['post']['quota_admitted']['bytes'] = 100
@@ -83,6 +117,8 @@ class CallbackReceipts(unittest.TestCase):
         value = self.example();value['callbacks'].append(dict(value['callbacks'][0],name='globalAlert',sequence=2,time_ns=400))
         self.assertEqual(len(receipts(value,'ab'*16)),1)
         self.assertEqual(len(value['callbacks']),2)
+        value['callbacks'][1]['name'] = 'eth0'
+        self.assertEqual(len(receipts(value,'ab'*16)),1)
 
     def test_bad_identity_timing_and_order_rejected(self):
         for field,value in [('nonce','cd'*16),('name','fake'),('interface','eth1'),('caller_uid',1000),

@@ -17,10 +17,12 @@ MATRIX += [
     ('replacement-b-below', 'b', 'receive', 2, 2), ('replacement-system-cross', 'system', 'send', 1, 1),
     ('finite-a-send', 'a', 'send', 1, 1), ('finite-system-receive', 'system', 'receive', 1, 1),
     ('finite-b-dropped', 'b', 'send', 1, 0), ('cancelled-system-dropped', 'system', 'send', 1, 0),
+    ('exhausted-system-dropped', 'system', 'send', 1, 0),
     ('removed-a-send', 'a', 'send', 1, 1), ('sentinel-b-send', 'b', 'send', 1, 1),
     ('sentinel-system-receive', 'system', 'receive', 1, 1),
 ]
 CROSSINGS = ('first-b-cross', 'replacement-system-cross')
+HARD_CROSSINGS = ('finite-b-dropped', 'cancelled-system-dropped', 'exhausted-system-dropped')
 
 
 def receipts(value, nonce):
@@ -30,7 +32,7 @@ def receipts(value, nonce):
     for index, row in enumerate(rows, 1):
         need(row['nonce'] == nonce and row['sequence'] == index and row['caller_uid'] == 0
              and row['caller_pid'] == 0 and row['interface'] == 'eth0'
-             and row['name'] in ('globalAlert', 'eth0Alert'), 'callback identity')
+             and row['name'] in ('globalAlert', 'eth0Alert', 'eth0'), 'callback identity')
         need(previous <= row['time_ns'] <= value['sampled_ns'] and row['time_ns'] > 0, 'callback timing')
         previous = row['time_ns']
     return [r for r in rows if r['name'] == 'eth0Alert']
@@ -56,6 +58,25 @@ def assess_alert_flow(item):
             need(qb['remaining'] == qa['remaining'] - item['count']*IP_BYTES, 'unlimited debit mismatch')
         else:
             need(qb['remaining'] in (MAXIMUM,MAXIMUM-item['count']*IP_BYTES), 'unexpected replayed MAX debit')
+        result.update(remaining=qb['remaining'], generation=qb['generation'])
+    elif item['label'] in HARD_CROSSINGS:
+        result = assess_packets(item)
+        qa, qb = a['quota'], b['quota']
+        need(item['count'] == 1 and item['passed'] == 0 and item['remaining'] == 0,
+             'hard-limit window must deny one whole packet')
+        for key in ('present', 'map_id', 'drops_map_id', 'invalid', 'contention'):
+            need(qa[key] == qb[key], 'hard-limit source/fault changed')
+        need(qa['present'] and qa['map_id'] > 0 and qa['drops_map_id'] > 0
+             and qa['invalid'] == qa['contention'] == 0
+             and (qa['limit'], qa['remaining']) ==
+             ((2*IP_BYTES+100, 100) if item['label'] == 'finite-b-dropped' else (1, 1)),
+             'hard-limit crossing did not start at the owned boundary')
+        if qa['generation'] == qb['generation']:
+            need(qb['limit'] == qa['limit'] and qb['remaining'] == 0,
+                 'same-generation denial did not exhaust the budget')
+        else:
+            need(qb['generation'] > qa['generation'] and qb['limit'] == qb['remaining'] == MAXIMUM,
+                 'unexpected direct-quota replacement after the hard-limit event')
         result.update(remaining=qb['remaining'], generation=qb['generation'])
     else:
         result = assess_flow(item)
@@ -116,7 +137,8 @@ def replay_alerts(directory):
     expected_labels = ['invalid-alert-zero', 'invalid-alert-negative', 'denied-alert-set', 'denied-alert-remove',
                        'remove-alert-absent', 'first-arm', 'quota-update', 'first-below', 'first-received',
                        'old-arm', 'replacement-arm', 'replacement-below', 'replacement-received', 'finite-arm',
-                       'dropped-not-usage', 'explicit-alert-cancel', 'cancelled-still-enforced', 'exhausted-arm',
+                       'dropped-not-usage', 'explicit-alert-cancel', 'finite-rearm', 'cancelled-still-enforced',
+                       'exhausted-budget', 'exhausted-arm',
                        'exhausted-no-notification', 'explicit-quota-remove', 'missing-quota-alert', 'sentinel-arm',
                        'sentinel-quota-remove', 'final-quiet']
     need([e['label'] for e in events] == expected_labels, 'incomplete/reordered alert controls')
@@ -130,7 +152,7 @@ def replay_alerts(directory):
                          else 'reject' if label.startswith(('invalid-','denied-')) or label in ('remove-alert-absent','missing-quota-alert')
                          else 'cancel' if label == 'explicit-alert-cancel'
                          else 'remove' if label in ('explicit-quota-remove','sentinel-quota-remove')
-                         else 'quota-update' if label == 'quota-update' else 'quiet')
+                         else 'quota-update' if label in ('quota-update','finite-rearm','exhausted-budget') else 'quiet')
         need(kind == expected_kind, 'wrong alert event type')
         need(event['after']['state']['error'] == event['before']['state']['error'] == 0, 'alert backend error')
         need(event['before']['state']['generation'] == generation, 'unplanned registration generation')
@@ -174,8 +196,10 @@ def replay_alerts(directory):
         elif kind == 'quota-update':
             need(event['before']['state'] == event['after']['state'], 'quota update reset alert')
             q = event['after']['packets']['post']['quota']
-            need(q['present'] and q['limit'] == q['remaining'] == MAXIMUM
-                 and q['generation'] > event['before']['packets']['post']['quota']['generation'], 'MAX quota update not installed')
+            limit = MAXIMUM if label == 'quota-update' else 1
+            need(q['present'] and q['limit'] == q['remaining'] == limit
+                 and q['generation'] > event['before']['packets']['post']['quota']['generation'],
+                 'quota update not installed')
         if 'receipt' in event:
             r = event['receipt'];ordinary = event['label'].startswith('denied-')
             expected_uid = scope['workers']['a']['ready']['uid'] if ordinary else 0
@@ -191,14 +215,39 @@ def replay_alerts(directory):
                 'remove-alert-absent':('remove-alert',0),'explicit-alert-cancel':('remove-alert',0),
                 'explicit-quota-remove':('remove',0),'missing-quota-alert':('set-alert',1),
                 'sentinel-quota-remove':('set',-1),'quota-update':('set',MAXIMUM),
+                'finite-rearm':('set',1),'exhausted-budget':('set',1),
             }.get(event['label'],('set-alert',event['receipt']['bytes']))
             need(r['operation'] == operation and r['bytes'] == bytes, 'wrong control operation')
     final = load('final-callbacks.json');target = receipts(final, scope['nonce'])
     need(final['callbacks'][:len(previous_callbacks)] == previous_callbacks and len(target) == 2, 'late callback changed result')
+    hard = [r for r in final['callbacks'] if r['name'] == 'eth0']
+    need(len(hard) == len(HARD_CROSSINGS), 'missing/extra hard-limit callback')
     for callback, label, arm in zip(target, CROSSINGS, ('first-arm', 'replacement-arm')):
         phase = load(label+'.json');registration = next(e for e in events if e['label'] == arm)
         need(callback['time_ns'] >= phase['app']['ready_ns'] >= registration['receipt']['finished_ns'],
              'callback preceded its actual crossing')
+    for index, label in enumerate(HARD_CROSSINGS, 1):
+        phase = load(label+'.json');samples = load('await-'+label+'-samples.json')
+        need(samples and hard[index-1]['time_ns'] >= phase['app']['released_ns'],
+             'hard-limit callback preceded its denied packet')
+        for sample in samples:
+            no_traffic(dict(packets=phase['after']),dict(packets=sample['packets']))
+            rows = sample['callbacks']['callbacks']
+            need(len([r for r in rows if r['name'] == 'eth0']) <= index,
+                 'extra hard-limit callback during regrant')
+            receipts(sample['callbacks'],scope['nonce'])
+        last = samples[-1]
+        need(last['callbacks']['callbacks'][:hard[index-1]['sequence']] ==
+             final['callbacks'][:hard[index-1]['sequence']]
+             and len([r for r in last['callbacks']['callbacks'] if r['name'] == 'eth0']) == index,
+             'hard-limit receipt not observed during regrant')
+        quota = last['packets']['post']['quota']
+        need(quota['present'] and quota['limit'] == quota['remaining'] == MAXIMUM
+             and quota['generation'] > phase['before']['post']['quota']['generation']
+             and quota['map_id'] == phase['before']['post']['quota']['map_id']
+             and quota['drops_map_id'] == phase['before']['post']['quota']['drops_map_id']
+             and quota['invalid'] == quota['contention'] == 0,
+             'framework MAX replay after hard-limit callback')
     by_label = {e['label']:e for e in events}
     expected_thresholds = {'first-arm':2*IP_BYTES+1,'old-arm':4*IP_BYTES+1,
                            'replacement-arm':2*IP_BYTES+1,'finite-arm':3*IP_BYTES,
@@ -214,17 +263,25 @@ def replay_alerts(directory):
     need(by_label['replacement-arm']['before']['packets']['post']['quota_admitted']['bytes']
          - by_label['old-arm']['after']['packets']['post']['quota_admitted']['bytes'] == IP_BYTES,
          'old alert must be partly consumed before replacement')
-    def control_quota(name):
+    def control_quota(name, copies=1):
         paths = list((directory/'observer-post').glob('s*-'+name+'.json'))
-        need(len(paths) == 1, 'missing/ambiguous quota transition')
-        return json.loads(paths[0].read_text())['quota']
+        need(len(paths) == copies, 'missing/ambiguous quota transition')
+        quotas = [json.loads(path.read_text())['quota'] for path in paths]
+        need(all(quota == quotas[0] for quota in quotas), 'quota changed between control observations')
+        return quotas[0]
     expected = control_quota('finite-budget-after')
     need(expected['limit'] == expected['remaining'] == 2*IP_BYTES+100, 'finite allowance mismatch')
-    for label in ('finite-a-send','finite-system-receive','finite-b-dropped','cancelled-system-dropped'):
+    for label in ('finite-a-send','finite-system-receive','finite-b-dropped'):
         item = load(label+'.json')
         need(item['before']['post']['quota'] == expected,'finite budget changed between packet windows')
         expected = item['after']['post']['quota']
-    need(expected['remaining'] == 0, 'finite quota not exhausted')
+    need(expected['remaining'] in (0,MAXIMUM), 'finite denial did not exhaust or regrant')
+    for label, preceding in [('cancelled-system-dropped','finite-rearm'),
+                             ('exhausted-system-dropped','exhausted-budget')]:
+        expected = control_quota(preceding+'-after',2)
+        need(expected['limit'] == expected['remaining'] == 1
+             and load(label+'.json')['before']['post']['quota'] == expected,
+             'one-byte hard-limit rearm changed before denial')
     sentinel = control_quota('sentinel-budget-after')
     need(sentinel['limit'] == sentinel['remaining'] == 2*IP_BYTES
          and load('sentinel-b-send.json')['before']['post']['quota'] == sentinel, 'sentinel allowance mismatch')
@@ -237,8 +294,9 @@ def replay_alerts(directory):
         'first-system-below':['quota-update'], 'first-b-cross':['first-below'],
         'old-a-use':['first-received','old-arm'], 'replacement-b-below':['replacement-arm'],
         'replacement-system-cross':['replacement-below'], 'finite-a-send':['replacement-received','finite-arm'],
-        'cancelled-system-dropped':['dropped-not-usage','explicit-alert-cancel'],
-        'removed-a-send':['cancelled-still-enforced','exhausted-arm','exhausted-no-notification','explicit-quota-remove'],
+        'cancelled-system-dropped':['dropped-not-usage','explicit-alert-cancel','finite-rearm'],
+        'exhausted-system-dropped':['cancelled-still-enforced','exhausted-budget','exhausted-arm'],
+        'removed-a-send':['exhausted-no-notification','explicit-quota-remove'],
         'sentinel-b-send':['missing-quota-alert','sentinel-arm'],
         'sentinel-system-receive':['sentinel-quota-remove'],
     }
@@ -264,7 +322,7 @@ class AlertTrial(Trial):
 
     def __init__(self):
         super().__init__()
-        self.manifest.update(ROYD_INTERFACE_ALERT_EVIDENCE_FORMAT=1, ALERT_STATUS='not-tested',ALERT_RESTORE_STATUS='not-tested')
+        self.manifest.update(ROYD_INTERFACE_ALERT_EVIDENCE_FORMAT=2, ALERT_STATUS='not-tested',ALERT_RESTORE_STATUS='not-tested')
         self.actions = [];self.alert_owned = False;self.listening = False
 
     def callbacks(self):
@@ -326,6 +384,27 @@ class AlertTrial(Trial):
             need(before['state'] == after['state'] and before['packets']['post']['quota'] == after['packets']['post']['quota'],
                  'quiet backend changed')
 
+    def await_hard_regrant(self,label,count):
+        prior = json.loads((self.out/(label+'.json')).read_text())['after']
+        released = json.loads((self.out/(label+'.json')).read_text())['app']['released_ns']
+        samples = []
+        def ready():
+            callback = self.callbacks();packet = self.snapshot('await-'+label+'-'+str(len(samples)))
+            no_traffic(dict(packets=prior),dict(packets=packet))
+            hard = [r for r in callback['callbacks'] if r['name'] == 'eth0']
+            need(len(hard) <= count, 'extra hard-limit callback')
+            quota = packet['post']['quota']
+            need(quota['map_id'] == prior['post']['quota']['map_id']
+                 and quota['drops_map_id'] == prior['post']['quota']['drops_map_id']
+                 and quota['invalid'] == quota['contention'] == 0,
+                 'hard-limit regrant changed the quota source/fault')
+            samples.append(dict(callbacks=callback,packets=packet))
+            return len(hard) == count and hard[-1]['time_ns'] >= released \
+                and quota['present'] and quota['limit'] == quota['remaining'] == MAXIMUM
+        try:self.wait(ready,5,'real hard-limit callback and framework MAX replay')
+        finally:self.save('await-'+label+'-samples.json',samples)
+        self.expected_quota = samples[-1]['packets']['post']['quota']
+
     def cancel(self,label,operation='remove-alert',bytes=0):
         before = self.observe(label+'-before');self.restore_needed = True
         receipt = self.control(label,operation,bytes)
@@ -366,10 +445,24 @@ class AlertTrial(Trial):
         self.set_quota('finite-budget',2*IP_BYTES+100);self.arm('finite-arm',3*IP_BYTES)
         self.flow('finite-a-send','a','send',1,1,IP_BYTES+100)
         self.flow('finite-system-receive','system','receive',1,1,100)
-        self.flow('finite-b-dropped','b','send',1,0,0);self.quiet('dropped-not-usage',2,True)
-        self.cancel('explicit-alert-cancel');self.flow('cancelled-system-dropped','system','send',1,0,0)
+        self.flow('finite-b-dropped','b','send',1,0,0)
+        self.await_hard_regrant('finite-b-dropped',1);self.quiet('dropped-not-usage',2,True)
+        self.cancel('explicit-alert-cancel')
+        before = self.observe('finite-rearm-before');self.set_quota('finite-rearm',1)
+        receipt = json.loads((self.out/'finite-rearm.log').read_text())
+        after = self.event('quota-update','finite-rearm',before,receipt=receipt)
+        need(before['state'] == after['state'],'finite rearm changed the cancelled alert')
+        self.flow('cancelled-system-dropped','system','send',1,0,0)
+        self.await_hard_regrant('cancelled-system-dropped',2)
         self.quiet('cancelled-still-enforced',2,False)
-        self.arm('exhausted-arm',1);self.quiet('exhausted-no-notification',2,True)
+        before = self.observe('exhausted-budget-before');self.set_quota('exhausted-budget',1)
+        receipt = json.loads((self.out/'exhausted-budget.log').read_text())
+        after = self.event('quota-update','exhausted-budget',before,receipt=receipt)
+        need(before['state'] == after['state'],'exhausted budget changed the alert')
+        self.arm('exhausted-arm',1)
+        self.flow('exhausted-system-dropped','system','send',1,0,0)
+        self.await_hard_regrant('exhausted-system-dropped',3)
+        self.quiet('exhausted-no-notification',2,True)
         self.cancel('explicit-quota-remove','remove');self.flow('removed-a-send','a','send',1,1,0)
         self.reject('missing-quota-alert','set-alert',1,errno.ENOENT)
         self.set_quota('sentinel-budget',2*IP_BYTES);self.arm('sentinel-arm',3*IP_BYTES)
@@ -382,8 +475,10 @@ class AlertTrial(Trial):
     def before_close_controllers(self):
         if self.listening:
             value = self.callbacks();self.save('final-callbacks.json',value)
-            need(len(receipts(value,self.nonce)) == 2 if self.manifest['WORKLOAD_STATUS'] == 'pass' else True,
-                 'late interface callback')
+            if self.manifest['WORKLOAD_STATUS'] == 'pass':
+                need(len(receipts(value,self.nonce)) == 2
+                     and len([r for r in value['callbacks'] if r['name'] == 'eth0']) == len(HARD_CROSSINGS),
+                     'late interface callback')
 
     def replay_packets(self):
         self.manifest['ALERT_STATUS'] = 'fail'
