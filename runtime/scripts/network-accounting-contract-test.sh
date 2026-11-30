@@ -2,11 +2,21 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 bash -n "$root/runtime/scripts/network-accounting-test.sh" "$root/runtime/scripts/network-accounting-policy.sh"
+reject_packet_headers() {
+  status=0
+  env ROYD_ACCOUNTING_PACKET_HEADERS="$1" ROYD_ACCOUNTING_POLICY="$2" ROYD_ACCOUNTING_TCP="$3" \
+    "$root/runtime/scripts/network-accounting-test.sh" >/dev/null 2>&1 || status=$?
+  [ "$status" -eq 2 ]
+}
+reject_packet_headers 2 1 0
+reject_packet_headers 1 0 0
+reject_packet_headers 1 1 1
 sh -n "$root/runtime/scripts/network-accounting-build.sh"
 "$root/runtime/scripts/network-accounting-policy-contract-test.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 "$root/runtime/tests/network-accounting/assess_test.py"
 PYTHONDONTWRITEBYTECODE=1 python3 "$root/runtime/tests/network-accounting/assess_tcp_test.py"
 PYTHONDONTWRITEBYTECODE=1 python3 "$root/runtime/tests/network-accounting/assess_policy_test.py"
+PYTHONDONTWRITEBYTECODE=1 python3 "$root/runtime/tests/network-quota/packet_headers_test.py"
 go test "$root/runtime/tests/network-accounting/traffic.go" "$root/runtime/tests/network-accounting/tcp.go" "$root/runtime/tests/network-accounting/policy.go" "$root/runtime/tests/network-accounting/udp_diag.go" "$root/runtime/tests/network-accounting/quota.go" "$root/runtime/tests/network-accounting/traffic_test.go" "$root/runtime/tests/network-accounting/tcp_test.go" "$root/runtime/tests/network-accounting/policy_test.go" "$root/runtime/tests/network-accounting/udp_diag_test.go" "$root/runtime/tests/network-accounting/quota_test.go"
 # Compilation is optional in portable CI. The real runner requires these APIs
 # and proves actual load/attachment capability in its owned network namespace.

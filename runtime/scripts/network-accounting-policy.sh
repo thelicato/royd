@@ -114,11 +114,17 @@ policy_workload() {
   esac
   policy_snapshot "$phase" "$role"
   observe_snapshot "p$phase-before"
+  if [ "$packet_headers" = 1 ]; then
+   python3 -c 'import time; print("BEGIN_MONOTONIC_NS="+str(time.monotonic_ns()))' >"$output/phase-$phase/header-window.env"
+  fi
   policy_command "$role" "$phase"
   if [ "$phase" = 10 ]; then
    printf '{"phase":10,"uid":%s,"count":64}\n' "${policy_uids[0]}" >&"$fixture_input"
   fi
   policy_wait "$role" "phase-$phase" "$output/phase-$phase/app.json"
+  if [ "$packet_headers" = 1 ]; then
+   python3 -c 'import time; print("END_MONOTONIC_NS="+str(time.monotonic_ns()))' >>"$output/phase-$phase/header-window.env"
+  fi
   observe_snapshot "p$phase-after"
   [ "$(docker exec "$container" pidof "${policy_packages[$role]}")" = "${policy_pids[$role]}" ]
   [ "$(docker exec "$container" stat -c %u "${policy_directories[$role]}/phase-$phase.json")" = "${policy_uids[$role]}" ]

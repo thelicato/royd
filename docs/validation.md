@@ -418,6 +418,8 @@ Require all six baseline/denied/restored observations, the five native UDP contr
 
 Retain atomic command bytes and app observations, actual process status/cgroup, getter and BPF snapshots, all fixture receipts, final observer snapshot, owned UDP buffer/drop diagnostics and full log/inspect. Reassess with `PYTHONDONTWRITEBYTECODE=1 python3 runtime/tests/network-accounting/assess_policy.py <directory>`, the existing UDP assessor, and its `--fixture-socket` mode after fixture shutdown. The final fixture socket must be readable, drained and free of drops. The focused contract also checks restoration failures, unowned resources, non-overwriting commands, bounded native request ordering and actual Android API availability when system modules exist.
 
+For unexplained interface traffic, set `ROYD_ACCOUNTING_PACKET_HEADERS=1` on the same policy target and choose another fresh directory. The optional private-namespace observer retains bounded receive-only header metadata and monotonic bounds for each policy phase, without packet payloads. Format-4 evidence requires `PACKET_HEADERS_STATUS=pass` and every original packet, policy, runtime and restoration check; capture failure retains the owned container and volume for inspection. Header timing and endpoint metadata can narrow a source but do not prove a UID. The option is unavailable for the TCP mode, and previous format-3 results keep their original scope.
+
 ## Sampled global byte alerts
 
 The sampled global-alert backend requires the candidate's rebuilt netd. Run `make android15-global-alert-container-test`, actual Android compilation and CI after relevant source changes, then verify packaged/runtime identity before collecting callback acceptance. Source tests alone do not qualify the image.

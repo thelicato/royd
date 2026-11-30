@@ -8,8 +8,12 @@ tcp_mode=${ROYD_ACCOUNTING_TCP:-0}
 case "$tcp_mode" in 0|1) ;; *) exit 2 ;; esac
 policy_mode=${ROYD_ACCOUNTING_POLICY:-0}
 case "$policy_mode" in 0|1) ;; *) exit 2 ;; esac
+packet_headers=${ROYD_ACCOUNTING_PACKET_HEADERS:-0}
+case "$packet_headers" in 0|1) ;; *) exit 2 ;; esac
+if [ "$packet_headers" = 1 ] && { [ "$policy_mode" != 1 ] || [ "$tcp_mode" != 0 ]; }; then exit 2; fi
 policy_status=not-tested policy_restore_needed=0 fixture_input= fixture_status=not-tested
 tcp_status=not-tested
+headers_status=not-tested headers_ready=0 header_pid=
 container=royd-accounting-$$
 volume=$container-data
 owned=0 volume_owned=0 pre=0 observer_pid= fixture_pid= host_pid= ns= bpf_root=
@@ -32,6 +36,18 @@ finish() {
  status=$?
  trap - EXIT HUP INT TERM
  if [ "$policy_restore_needed" = 1 ]; then policy_restore >"$output/policy-failure-restore.log" 2>&1 || status=1; fi
+ if [ -n "$header_pid" ]; then
+  (set -C; : >"$output/packet-headers/stop") || status=1
+  wait "$header_pid" || status=1
+  if [ "$headers_ready" = 1 ] && python3 - "$output/packet-headers/result.json" "$ns" <<'PY'
+import json,sys
+result=json.load(open(sys.argv[1]))
+assert result['status']=='pass' and result['namespace']==sys.argv[2]
+assert result['frames']==result['packets'] and result['drops']==0 and not result['errors']
+PY
+  then headers_status=pass; else status=1; fi
+  header_pid=
+ fi
  for fd in "${inputs[@]}"; do exec {fd}>&-; done
  for child in "${children[@]}"; do wait "$child" || status=1; done
  if [ -n "$observer_pid" ]; then
@@ -72,9 +88,13 @@ PY
  if [ "$owned" = 1 ]; then "$script_dir/container-evidence.sh" "$container" "$output/container" >"$output/capture.log" 2>&1 || status=1; fi
  result=fail
  [ "$status" != 0 ] || result=pass
- printf 'ROYD_ACCOUNTING_EVIDENCE_FORMAT=3\nRESULT_STATUS=%s\nWORKLOAD_STATUS=%s\nTCP_ENABLED=%s\nTCP_STATUS=%s\nPOLICY_ENABLED=%s\nPOLICY_STATUS=%s\nFIXTURE_STATUS=%s\nRUNTIME_STATUS=%s\nDETACH_STATUS=%s\nIMAGE_ID=%s\nCOMMAND_EXIT_STATUS=%s\n' "$result" "$workload" "$tcp_mode" "$tcp_status" "$policy_mode" "$policy_status" "$fixture_status" "$runtime" "$detached" "$image_id" "$status" >"$output/manifest.env"
- if [ "$owned" = 1 ]; then docker rm -f "$container" >"$output/cleanup.log"; fi
- if [ "$volume_owned" = 1 ]; then docker volume rm "$volume" >>"$output/cleanup.log"; fi
+ printf 'ROYD_ACCOUNTING_EVIDENCE_FORMAT=4\nRESULT_STATUS=%s\nWORKLOAD_STATUS=%s\nTCP_ENABLED=%s\nTCP_STATUS=%s\nPOLICY_ENABLED=%s\nPOLICY_STATUS=%s\nPACKET_HEADERS_STATUS=%s\nFIXTURE_STATUS=%s\nRUNTIME_STATUS=%s\nDETACH_STATUS=%s\nIMAGE_ID=%s\nCOMMAND_EXIT_STATUS=%s\n' "$result" "$workload" "$tcp_mode" "$tcp_status" "$policy_mode" "$policy_status" "$headers_status" "$fixture_status" "$runtime" "$detached" "$image_id" "$status" >"$output/manifest.env"
+ if [ "$headers_status" = fail ]; then
+  printf '%s\n' 'Packet-header capture failed; retaining owned container and volume' >"$output/cleanup.log"
+ else
+  if [ "$owned" = 1 ]; then docker rm -f "$container" >"$output/cleanup.log"; fi
+  if [ "$volume_owned" = 1 ]; then docker volume rm "$volume" >>"$output/cleanup.log"; fi
+ fi
  exit "$status"
 }
 trap finish EXIT
@@ -199,6 +219,34 @@ if [ "$tcp_mode" = 1 ]; then
 fi
 if [ "$policy_mode" = 1 ]; then
  policy_status=fail
+ if [ "$packet_headers" = 1 ]; then
+  headers_status=fail
+  mkdir "$output/packet-headers"
+  ifindex=$(python3 - "$output/initial.json" <<'PY'
+import json,sys
+value=json.load(open(sys.argv[1]))['ifindex']
+assert type(value) is int and value > 1
+print(value)
+PY
+)
+  nsenter --net="/proc/$host_pid/ns/net" python3 -B "$root/runtime/tests/network-quota/packet_headers.py" \
+   "$output/packet-headers" "$ns" "$ifindex" "$$" >"$output/packet-headers.log" 2>&1 &
+  header_pid=$!
+  for attempt in $(seq 1 100); do
+   [ ! -f "$output/packet-headers/ready.json" ] || break
+   kill -0 "$header_pid" || break
+   sleep 0.05
+  done
+  python3 - "$output/packet-headers/ready.json" "$ns" "$ifindex" "$header_pid" <<'PY'
+import json,os,sys
+value=json.load(open(sys.argv[1]))
+assert value['namespace']==sys.argv[2] and value['ifindex']==int(sys.argv[3])
+assert value['pid']==int(sys.argv[4]) and value['metadata_format']==3
+assert value['requested_receive_buffer_bytes']==0
+assert os.readlink('/proc/'+sys.argv[4]+'/ns/net')==sys.argv[2]
+PY
+  headers_ready=1
+ fi
  policy_workload
  policy_status=pass
 fi
