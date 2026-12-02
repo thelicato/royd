@@ -60,6 +60,8 @@ ROYD_REFERENCE_INCLUDE_CAPABILITY_SWEEP=1 \
 make runtime-reference-qualify
 ```
 
+`MEMORY_STATUS=pass` means the sweep produced its report, not that every candidate memory limit passed. Read the per-limit rows and companion evidence. Failed candidate containers and volumes remain for diagnosis after complete capture.
+
 Use a dedicated output directory when the evidence will be retained or reviewed:
 
 ```sh

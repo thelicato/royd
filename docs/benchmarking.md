@@ -41,6 +41,8 @@ make memory-sweep
 
 Each candidate receives a fresh `/data` volume. Docker memory and swap are constrained to the same value so the result is easier to compare between runs. A candidate is marked passed only after Android reports boot completion, the normal runtime assertions succeed, the requested workload succeeds, and the settle interval completes.
 
+The report and its companion `.evidence` directory must be new. With stdout output, the evidence is written under `.work/memory-sweeps/`; set `ROYD_MEMORY_SWEEP_EVIDENCE_DIR` to choose another new directory. Each candidate retains its full workload log, Docker logs, inspect output and state. Failed candidates also attempt to retain available ANR traces and record when capture is unavailable. Successful containers and volumes are removed after capture and ownership checks. Failed containers and volumes remain for diagnosis; inspect their recorded owner labels before removing them. The helper requests a stop after a failed trial, so its exit code alone does not establish an OOM kill.
+
 The default workload is named `boot-idle` and performs no command after boot. A representative workload must have both a stable name and an explicit command, for example:
 
 ```sh
