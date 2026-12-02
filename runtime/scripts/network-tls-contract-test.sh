@@ -226,7 +226,8 @@ case "$1" in
     case "$*" in
       *'getprop ro.build.version.sdk') if [ "$MOCK_CASE" = wrong_sdk ]; then printf '%s\n' 34; else printf '%s\n' 35; fi ;;
       *'pidof system_server')
-        if { [ "$MOCK_CASE" = server_changed ] && [ "$(cat "$MOCK_STATE/asserts")" = 2 ]; } ||
+        if [ -f "$MOCK_STATE/restarted" ] ||
+            { [ "$MOCK_CASE" = server_changed ] && [ "$(cat "$MOCK_STATE/asserts")" = 2 ]; } ||
             { [ "$MOCK_CASE" = webview_round_server ] && [ "$(cat "$MOCK_STATE/round")" -ge 2 ]; }; then
           printf '%s\n' 501
         else printf '%s\n' 500; fi ;;
@@ -285,6 +286,8 @@ case "$1" in
         printf '%s\n' '2: eth0 inet 172.17.0.2/16 scope global' 'default via 172.17.0.1 dev eth0'
         if { [ "$MOCK_CASE" = ownership_changed ] && [ "$(cat "$MOCK_STATE/asserts")" = 2 ]; } ||
             { [ "$MOCK_CASE" = webview_round_oci ] && [ "$(cat "$MOCK_STATE/round")" -ge 2 ]; }; then printf '%s\n' changed; fi ;;
+      *'cat /sys/fs/cgroup/memory.current; cat /sys/fs/cgroup/memory.stat'*)
+        printf '%s\n' 200000000 'anon 100000000' 'file 50000000' 'slab 10000000' ;;
       *'input keyevent KEYCODE_WAKEUP'|*'wm dismiss-keyguard') exit 0 ;;
       *'dumpsys '*|*'logcat -d '*|*'screencap -p'|*'cat /etc/resolv.conf; ip rule;'*) printf '%s\n' evidence ;;
       *) printf 'unexpected exec: %s\n' "$*" >&2; exit 99 ;;
@@ -306,6 +309,16 @@ cat >"$tmp/bin/wait" <<'MOCK'
 set -eu
 [ "$ROYD_BOOT_WAIT_MARKER" = 'ROYD: using delegated cgroup v2 subtree' ]
 MOCK
+cat >"$tmp/bin/restart" <<'MOCK'
+#!/bin/sh
+set -eu
+[ "$3" = netd ]
+[ "$(cat "$MOCK_STATE/round")" = 1 ]
+[ "$MOCK_CASE" != webview_round_restart_failure ] || exit 1
+: >"$MOCK_STATE/restarted"
+printf 'phase\tboot_completed\tframework_ready\tzygote\tsystem_server\tnetd\n'
+printf 'before\t1\t1\t100\t500\t200\nrecovered\t1\t1\t101\t501\t201\n'
+MOCK
 chmod +x "$tmp/bin/"*
 for mode in good private public_failure trust_failure both_failures wrong_uid ownership_changed identity_changed unexpected_request \
     root_app wrong_owner fixture_failure wrong_sdk install_failure no_result before_failure after_failure \
@@ -313,7 +326,8 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
     webview_good webview_private webview_document_failure webview_trust_failure webview_bad_target webview_bad_title \
     webview_round_good webview_round_private webview_round_stale webview_round_public_failure webview_round_trust_failure \
     webview_round_server webview_round_uid webview_round_restart webview_round_oom webview_round_stopped \
-    webview_round_auto_restart webview_round_oci webview_round_stop_failure webview_round_pid_error webview_round_interrupted webview_round_warm; do
+    webview_round_auto_restart webview_round_oci webview_round_stop_failure webview_round_pid_error webview_round_interrupted webview_round_warm \
+    webview_round_restart_midway webview_round_restart_failure; do
   state=$tmp/$mode
   mkdir "$state"
   printf '%s\n' 0 >"$state/asserts"
@@ -322,6 +336,8 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
   case "$mode" in private|existing_network|webview_private|webview_round_private) network_mode=private ;; esac
   rounds=1
   case "$mode" in webview_round*) rounds=3 ;; esac
+  restart_after=0
+  case "$mode" in webview_round_restart_midway|webview_round_restart_failure) restart_after=1 ;; esac
   webview=0
   webview_target=https://www.iana.org/help/example-domains
   webview_title='Example Domains'
@@ -337,19 +353,28 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
     ROYD_NETWORK_TLS_OUTPUT_DIR="$state/evidence" ROYD_NETWORK_TLS_NETWORK_MODE="$network_mode" \
     ROYD_NETWORK_TLS_WEBVIEW="$webview" ROYD_NETWORK_TLS_WEBVIEW_URL="$webview_target" ROYD_NETWORK_TLS_WEBVIEW_TITLE="$webview_title" \
     ROYD_NETWORK_TLS_ROUNDS="$rounds" ROYD_NETWORK_TLS_INTERVAL=0 \
+    ROYD_NETWORK_TLS_RESTART_AFTER_ROUND="$restart_after" ROYD_NETWORK_TLS_RESTART_RUNNER="$tmp/bin/restart" \
     ROYD_NETWORK_TLS_URL="$target" ROYD_NETWORK_TLS_REQUEST_TIMEOUT=2 \
     ROYD_NETWORK_TLS_BUILD_RUNNER="$tmp/bin/build" ROYD_NETWORK_TLS_ASSERT_RUNNER="$tmp/bin/assert" \
     ROYD_NETWORK_TLS_WAIT_RUNNER="$tmp/bin/wait" ROYD_NETWORK_TLS_HEALTH_RUNNER="$tmp/bin/pass" \
     ROYD_NETWORK_TLS_SECURITY_RUNNER="$tmp/bin/pass" \
     "$script_dir/network-tls-test.sh" royd:test >"$state/result.log" 2>&1 || status=$?
   case "$mode" in
-    webview_round_good|webview_round_private)
+    webview_round_good|webview_round_private|webview_round_restart_midway)
       [ "$status" -eq 0 ] || { cat "$state/result.log" "$state/docker.log"; exit 1; }
-      grep -Fxq ROYD_NETWORK_TLS_EVIDENCE_FORMAT=3 "$state/evidence/manifest.env"
+      grep -Fxq "ROYD_NETWORK_TLS_EVIDENCE_FORMAT=$([ "$restart_after" = 1 ] && printf 4 || printf 3)" "$state/evidence/manifest.env"
       grep -Fxq COMPLETED_ROUNDS=3 "$state/evidence/manifest.env"
       grep -Fxq ROUND_RESULTS_STATUS=pass "$state/evidence/manifest.env"
       grep -Fxq RESULT_STATUS=pass "$state/evidence/manifest.env"
-      [ "$(cat "$state/asserts")" = 2 ]
+      if [ "$restart_after" = 1 ]; then
+        [ "$(cat "$state/asserts")" = 3 ]
+        grep -Fxq ROYD_NETWORK_TLS_EVIDENCE_FORMAT=4 "$state/evidence/manifest.env"
+        grep -Fxq FRAMEWORK_RESTART_STATUS=pass "$state/evidence/manifest.env"
+        grep -Fxq RESOURCE_SAMPLES_STATUS=pass "$state/evidence/manifest.env"
+        [ -f "$state/restarted" ]
+      else
+        [ "$(cat "$state/asserts")" = 2 ]
+      fi
       for round in 001 002 003; do
         grep -Fxq RESULT_STATUS=pass "$state/evidence/rounds/$round/manifest.env"
         grep -Fxq WEBVIEW_DOCUMENT_STATUS=pass "$state/evidence/rounds/$round/assessment.env"
@@ -374,6 +399,10 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
       esac ;;
   esac
   if [ "$mode" = both_failures ]; then grep -Fxq RUNTIME_STATUS=fail "$state/evidence/manifest.env"; fi
+  if [ "$mode" = webview_round_restart_failure ]; then
+    grep -Fxq FRAMEWORK_RESTART_STATUS=fail "$state/evidence/manifest.env"
+    [ -e "$state/container" ]
+  fi
   if [ "$mode" = unexpected_request ]; then grep -Fxq CONTROL_SERVER_STATUS=fail "$state/evidence/manifest.env"; fi
   case "$mode" in
     webview_round*)
@@ -414,7 +443,8 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
   ! grep -E '^create .*--(dns|add-host|network host)' "$state/docker.log"
 done
 for setting in 'ROYD_NETWORK_TLS_ROUNDS=0' 'ROYD_NETWORK_TLS_ROUNDS=101' 'ROYD_NETWORK_TLS_ROUNDS=01' \
-    'ROYD_NETWORK_TLS_ROUNDS=x' 'ROYD_NETWORK_TLS_INTERVAL=-1' 'ROYD_NETWORK_TLS_INTERVAL=301' 'ROYD_NETWORK_TLS_INTERVAL=00'; do
+    'ROYD_NETWORK_TLS_ROUNDS=x' 'ROYD_NETWORK_TLS_INTERVAL=-1' 'ROYD_NETWORK_TLS_INTERVAL=301' 'ROYD_NETWORK_TLS_INTERVAL=00' \
+    'ROYD_NETWORK_TLS_RESTART_AFTER_ROUND=1' 'ROYD_NETWORK_TLS_RESTART_AFTER_ROUND=-1' 'ROYD_NETWORK_TLS_RESTART_AFTER_ROUND=x'; do
   state=$tmp/invalid-$(printf '%s' "$setting" | tr '=/' '__')
   mkdir "$state"
   status=0

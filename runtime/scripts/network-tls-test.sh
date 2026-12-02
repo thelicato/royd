@@ -19,6 +19,7 @@ if [ "$webview" = 1 ]; then evidence_format=2; scope=ordinary-app-public-dns-htt
 request_timeout=${ROYD_NETWORK_TLS_REQUEST_TIMEOUT:-$default_timeout}
 rounds=${ROYD_NETWORK_TLS_ROUNDS:-1}
 interval=${ROYD_NETWORK_TLS_INTERVAL:-0}
+restart_after=${ROYD_NETWORK_TLS_RESTART_AFTER_ROUND:-0}
 completed=0
 round=0
 round_results=not-tested
@@ -26,7 +27,10 @@ workload_elapsed=0
 workload_started=
 workload_finished=0
 app_uid_first=
+restart_status=not-tested
+resource_status=not-tested
 if [ "$rounds" != 1 ]; then evidence_format=3; scope=$scope-repetition; fi
+if [ "$restart_after" != 0 ]; then evidence_format=4; scope=$scope-framework-restart; fi
 build_runner=${ROYD_NETWORK_TLS_BUILD_RUNNER:-$script_dir/network-tls-build.sh}
 assert_runner=${ROYD_NETWORK_TLS_ASSERT_RUNNER:-$script_dir/assert-runtime.sh}
 container=royd-network-tls-$$
@@ -54,6 +58,8 @@ case "$webview" in 0|1) ;; *) exit 2 ;; esac
 case "$request_timeout" in ''|*[!0-9]*|0) exit 2 ;; esac
 case "$rounds" in [1-9]|[1-9][0-9]|100) ;; *) exit 2 ;; esac
 case "$interval" in 0|[1-9]|[1-9][0-9]|[12][0-9][0-9]|300) ;; *) exit 2 ;; esac
+case "$restart_after" in 0|[1-9]|[1-9][0-9]) ;; *) exit 2 ;; esac
+[ "$restart_after" -lt "$rounds" ] || exit 2
 for command in docker go; do command -v "$command" >/dev/null 2>&1 || exit 1; done
 case "${DOCKER_HOST:-unix:///var/run/docker.sock}" in unix://*) ;; *) exit 2 ;; esac
 case "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" in unix://*) ;; *) exit 2 ;; esac
@@ -122,6 +128,9 @@ RESULT_STATUS=$result
 CAPTURE_STATUS=$capture
 CLEANUP_STATUS=$cleanup
 CONTAINER_ID=${container_id:-unavailable}
+FRAMEWORK_RESTART_STATUS=$restart_status
+RESOURCE_SAMPLES_STATUS=$resource_status
+FRAMEWORK_RESTART_AFTER_ROUND=$restart_after
 RUNTIME_STATUS=$runtime
 OCI_OWNERSHIP_STATUS=$ownership
 IMAGE=$image
@@ -227,6 +236,7 @@ if [ "$rounds" -gt 1 ]; then
   grep -Eq '^[0-9a-f]{64} true [0-9T:Z.+-]+ 0 false$' "$output/runtime-before.txt"
   ! grep -Fq '0001-01-01' "$output/runtime-before.txt"
   mkdir "$output/rounds"
+  resource_status=fail
 fi
 assessment=0
 round_results=fail
@@ -292,6 +302,11 @@ if [ "$rounds" -gt 1 ]; then
   cmp -s "$output/runtime-before.txt" "$round_output/runtime.txt" || round_runtime=fail
   snapshot_oci >"$round_output/oci.log"
   cmp -s "$output/oci-before.log" "$round_output/oci.log" || round_ownership=fail
+  docker exec "$container" sh -ec 'cat /sys/fs/cgroup/memory.current; cat /sys/fs/cgroup/memory.stat' >"$round_output/memory.txt"
+  sed -n '1p' "$round_output/memory.txt" | grep -Eq '^[0-9]+$'
+  grep -Eq '^anon [0-9]+$' "$round_output/memory.txt"
+  grep -Eq '^file [0-9]+$' "$round_output/memory.txt"
+  grep -Eq '^slab [0-9]+$' "$round_output/memory.txt"
   if ! kill -0 "$fixture_pid" 2>/dev/null || grep -Fq UNTRUSTED_HTTP_REQUEST=unexpected "$output/tls-server.log"; then round_control=fail; fi
   printf 'ROUND=%s\nRESULT_STATUS=fail\nRUNTIME_STATUS=%s\nOCI_OWNERSHIP_STATUS=%s\nCONTROL_SERVER_STATUS=%s\n' \
     "$round" "$round_runtime" "$round_ownership" "$round_control" >"$round_output/manifest.env"
@@ -304,9 +319,30 @@ if [ "$rounds" -gt 1 ]; then
   mv "$round_output/manifest.tmp" "$round_output/manifest.env"
   printf 'HTTPS repetition round %s/%s passed\n' "$round" "$rounds"
 fi
+if [ "$round" = "$restart_after" ]; then
+  restart_status=fail
+  mkdir "$output/framework-restart"
+  printf '%s\n' "$system_before" >"$output/framework-restart/system-before.txt"
+  "${ROYD_NETWORK_TLS_RESTART_RUNNER:-$script_dir/framework-restart-transition.sh}" \
+    "$container" "${ROYD_BOOT_TIMEOUT:-180}" netd \
+    >"$output/framework-restart/readiness.tsv" 2>"$output/framework-restart/transition.log"
+  new_system=$(docker exec "$container" pidof system_server)
+  case "$new_system" in ''|*[!0-9]*) exit 1 ;; esac
+  [ "$new_system" != "$system_before" ]
+  printf '%s\n' "$new_system" >"$output/framework-restart/system-after.txt"
+  system_before=$new_system
+  ROYD_HAL_PROFILE=graphical ROYD_GRAPHICS_BACKEND=software ROYD_RESOURCE_PROFILE=low-memory \
+    "$assert_runner" "$container" >"$output/framework-restart/runtime.log" 2>&1
+  runtime_identity >"$output/framework-restart/container-identity.txt"
+  cmp -s "$output/runtime-before.txt" "$output/framework-restart/container-identity.txt"
+  snapshot_oci >"$output/framework-restart/oci.txt"
+  cmp -s "$output/oci-before.log" "$output/framework-restart/oci.txt"
+  restart_status=pass
+fi
 if [ "$round" -lt "$rounds" ]; then sleep "$interval"; fi
 done
 if [ "$completed" = "$rounds" ]; then round_results=pass; fi
+if [ "$round_results" = pass ] && [ "$rounds" -gt 1 ]; then resource_status=pass; fi
 workload_elapsed=$(( $(cut -d. -f1 /proc/uptime) - workload_started ))
 workload_finished=1
 services='connectivity dnsresolver netd'
@@ -329,6 +365,6 @@ if [ "$rounds" -gt 1 ]; then
 fi
 control=pass
 if ! kill -0 "$fixture_pid" 2>/dev/null || grep -Fq UNTRUSTED_HTTP_REQUEST=unexpected "$output/tls-server.log"; then control=fail; fi
-if [ "$assessment" -ne 0 ] || [ "$round_results" != pass ] || [ "$runtime" != pass ] || [ "$ownership" != pass ] || [ "$control" != pass ]; then exit 1; fi
+if [ "$assessment" -ne 0 ] || [ "$round_results" != pass ] || [ "$runtime" != pass ] || [ "$ownership" != pass ] || [ "$control" != pass ] || [ "$resource_status" = fail ] || { [ "$restart_after" != 0 ] && [ "$restart_status" != pass ]; }; then exit 1; fi
 result=pass
 printf 'Android 15 public DNS and HTTPS test passed: %s\n' "$output"
