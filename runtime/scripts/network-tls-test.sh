@@ -31,13 +31,18 @@ build_runner=${ROYD_NETWORK_TLS_BUILD_RUNNER:-$script_dir/network-tls-build.sh}
 assert_runner=${ROYD_NETWORK_TLS_ASSERT_RUNNER:-$script_dir/assert-runtime.sh}
 container=royd-network-tls-$$
 volume=$container-data
+owner=$container
 network=bridge
+network_id=
 network_owned=0
 container_owned=0
 volume_owned=0
 fixture_pid=
 image_id=unknown
+container_id=
 result=fail
+capture=not-tested
+cleanup=not-tested
 runtime=not-tested
 ownership=not-tested
 control=not-tested
@@ -63,9 +68,48 @@ finish() {
   trap - EXIT HUP INT TERM
   if [ -n "$fixture_pid" ]; then kill "$fixture_pid" 2>/dev/null || true; wait "$fixture_pid" || true; fi
   if [ "$container_owned" = 1 ]; then
-    "$script_dir/container-evidence.sh" "$container" "$output/container" >"$output/capture.log" 2>&1 || status=1
+    if owned_container; then
+      if [ "$status" -ne 0 ]; then
+        docker cp "$container_id:/data/anr" "$output/anr" >"$output/anr-capture.log" 2>&1 || true
+      fi
+      capture=fail
+      if "$script_dir/container-evidence.sh" "$container_id" "$output/container" >"$output/capture.log" 2>&1; then
+        capture=pass
+      else
+        status=1
+      fi
+    else
+      printf '%s\n' 'error: TLS container ownership changed; resources retained' >"$output/ownership-error.log"
+      status=1
+    fi
   fi
   [ "$status" -eq 0 ] || result=fail
+  if [ "$result" = pass ] && [ "$capture" = pass ]; then
+    cleanup=fail
+    if [ "$container_owned" = 1 ]; then
+      if owned_container && docker rm -f "$container_id" >"$output/container-cleanup.log" 2>&1; then
+        container_owned=0
+      else
+        status=1
+      fi
+    fi
+    if [ "$container_owned" = 0 ] && [ "$volume_owned" = 1 ]; then
+      if owned_volume && docker volume rm "$volume" >"$output/volume-cleanup.log" 2>&1; then
+        volume_owned=0
+      else
+        status=1
+      fi
+    fi
+    if [ "$container_owned" = 0 ] && [ "$volume_owned" = 0 ] && [ "$network_owned" = 1 ]; then
+      if owned_network; then
+        docker network rm "$network_id" >"$output/network-cleanup.log" 2>&1 || status=1
+      else
+        status=1
+      fi
+      [ "$status" -ne 0 ] || network_owned=0
+    fi
+    if [ "$status" -eq 0 ]; then cleanup=pass; else result=fail; fi
+  fi
   if [ -n "$workload_started" ] && [ "$workload_finished" = 0 ]; then
     workload_elapsed=$(( $(cut -d. -f1 /proc/uptime) - workload_started ))
   fi
@@ -75,6 +119,9 @@ NETWORK_SCOPE=$scope
 WEBVIEW_ENABLED=$webview
 NETWORK_MODE=$mode
 RESULT_STATUS=$result
+CAPTURE_STATUS=$capture
+CLEANUP_STATUS=$cleanup
+CONTAINER_ID=${container_id:-unavailable}
 RUNTIME_STATUS=$runtime
 OCI_OWNERSHIP_STATUS=$ownership
 IMAGE=$image
@@ -95,10 +142,19 @@ MANIFEST
   if [ -f "$output/assessment.env" ]; then
     sed -n '/^\(OBSERVATION\|PUBLIC_DNS\|PUBLIC_HTTPS\|UNTRUSTED_CERT\|FRAMEWORK_NETWORK\|WEBVIEW_DOCUMENT\|WEBVIEW_UNTRUSTED_CERT\)_STATUS=\(pass\|fail\)$/p' "$output/assessment.env" >>"$output/manifest.env"
   fi
-  if [ "$container_owned" = 1 ]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
-  if [ "$volume_owned" = 1 ]; then docker volume rm "$volume" >/dev/null 2>&1 || true; fi
-  if [ "$network_owned" = 1 ]; then docker network rm "$network" >/dev/null 2>&1 || true; fi
   exit "$status"
+}
+owned_volume() {
+  [ "$(docker volume inspect --format '{{index .Labels "org.royd.test.owner"}}' "$volume")" = "$owner" ]
+}
+owned_network() {
+  [ -n "$network_id" ] &&
+    [ "$(docker network inspect --format '{{.Id}}|{{index .Labels "org.royd.test.owner"}}' "$network")" = "$network_id|$owner" ]
+}
+owned_container() {
+  [ -n "$container_id" ] || return 1
+  [ "$(docker inspect --format '{{.Id}}|{{.Image}}|{{index .Config.Labels "org.royd.test"}}|{{index .Config.Labels "org.royd.test.owner"}}|{{range .Mounts}}{{.Name}}:{{.Destination}};{{end}}' "$container")" = \
+    "$container_id|$image_id|network-tls|$owner|$volume:/data;" ] && owned_volume
 }
 trap finish EXIT
 trap 'exit 130' INT
@@ -111,8 +167,10 @@ image_id=$(docker image inspect --format '{{.Id}}' "$image")
 if [ "$mode" = private ]; then
   network=$container-net
   if docker network inspect "$network" >/dev/null 2>&1; then exit 1; fi
-  docker network create "$network" >"$output/network.log"
+  docker network create --label "org.royd.test.owner=$owner" "$network" >"$output/network.log"
   network_owned=1
+  network_id=$(docker network inspect --format '{{.Id}}' "$network")
+  owned_network
 fi
 gateway=$(docker network inspect "$network" --format '{{(index .IPAM.Config 0).Gateway}}')
 "$output/build/tls-fixture" -listen "$gateway:0" >"$output/tls-server.log" 2>&1 &
@@ -123,16 +181,20 @@ until grep -q '^UNTRUSTED_URL=' "$output/tls-server.log"; do
   attempt=$((attempt + 1)); [ "$attempt" -lt 10 ]; sleep 1
 done
 untrusted=$(sed -n 's/^UNTRUSTED_URL=//p' "$output/tls-server.log")
-docker volume create "$volume" >"$output/volume.log"
+docker volume create --label org.royd.test=network-tls --label "org.royd.test.owner=$owner" "$volume" >"$output/volume.log"
 volume_owned=1
+owned_volume
 security_args=$("$script_dir/security-args.sh" privileged)
 container_args=$("$script_dir/container-args.sh")
 profile_args=$(ROYD_RESOURCE_PROFILE=low-memory "$script_dir/profile.sh" default)
 # Deliberately inherit Docker DNS. No --dns, hosts override, proxy or trust-store mutation.
 # shellcheck disable=SC2086
 docker create $security_args $container_args --network "$network" --name "$container" \
+  --label org.royd.test=network-tls --label "org.royd.test.owner=$owner" \
   -v "$volume:/data" "$image_id" $profile_args >"$output/create.log"
 container_owned=1
+container_id=$(docker inspect --format '{{.Id}}' "$container")
+owned_container
 docker start "$container" >>"$output/create.log"
 ROYD_BOOT_WAIT_MARKER='ROYD: using delegated cgroup v2 subtree' \
   "${ROYD_NETWORK_TLS_WAIT_RUNNER:-$script_dir/wait-for-boot.sh}" "$container" "${ROYD_BOOT_TIMEOUT:-180}" >"$output/boot.log" 2>&1

@@ -157,14 +157,33 @@ case "$1" in
   image) printf 'sha256:%064d\n' 1 ;;
   network)
     case "$2" in
-      create) : >"$MOCK_STATE/network" ;;
+      create)
+        : >"$MOCK_STATE/network"
+        for arg in "$@"; do
+          case "$arg" in org.royd.test.owner=*) printf '%s\n' "${arg#*=}" >"$MOCK_STATE/network-owner" ;; esac
+        done ;;
       rm) rm "$MOCK_STATE/network" ;;
-      inspect) [ "$3" = bridge ] || [ -e "$MOCK_STATE/network" ] || [ "$MOCK_CASE" = existing_network ]; printf '%s\n' 172.17.0.1 ;;
+      inspect)
+        if [ "$3" = --format ]; then
+          case "$4" in
+            '{{.Id}}') printf '%064d\n' 2 ;;
+            *org.royd.test.owner*) printf '%064d|%s\n' 2 "$(cat "$MOCK_STATE/network-owner")" ;;
+          esac
+        else
+          [ "$3" = bridge ] || [ -e "$MOCK_STATE/network" ] || [ "$MOCK_CASE" = existing_network ]
+          printf '%s\n' 172.17.0.1
+        fi ;;
       *) exit 99 ;;
     esac ;;
   inspect)
     if [ "${2:-}" = --format ]; then
       case "$3" in
+        '{{.Id}}') printf '%064d\n' 1 ;;
+        *'org.royd.test.owner'*'range .Mounts'*)
+          label=$(cat "$MOCK_STATE/owner")
+          [ "$MOCK_CASE" != identity_changed ] || label=foreign
+          printf '%064d|sha256:%064d|network-tls|%s|%s:/data;\n' 1 1 \
+            "$label" "$(cat "$MOCK_STATE/volume-name")" ;;
         *'.State.StartedAt'*)
           started=2026-10-19T12:00:00Z
           running=true; restarts=0; oom=false
@@ -185,8 +204,16 @@ case "$1" in
     printf '%s\n' '[{"State":{"Running":true}}]' ;;
   volume)
     case "$2" in
-      inspect) [ "$MOCK_CASE" = existing_volume ] ;;
-      create) : >"$MOCK_STATE/volume" ;;
+      inspect)
+        if [ "${3:-}" = --format ]; then cat "$MOCK_STATE/owner"
+        else [ "$MOCK_CASE" = existing_volume ] || [ -e "$MOCK_STATE/volume" ]; fi ;;
+      create)
+        : >"$MOCK_STATE/volume"
+        for arg in "$@"; do
+          case "$arg" in org.royd.test.owner=*) printf '%s\n' "${arg#*=}" >"$MOCK_STATE/owner" ;; esac
+          last=$arg
+        done
+        printf '%s\n' "$last" >"$MOCK_STATE/volume-name" ;;
       rm) rm "$MOCK_STATE/volume" ;;
       *) exit 99 ;;
     esac ;;
@@ -280,7 +307,7 @@ set -eu
 [ "$ROYD_BOOT_WAIT_MARKER" = 'ROYD: using delegated cgroup v2 subtree' ]
 MOCK
 chmod +x "$tmp/bin/"*
-for mode in good private public_failure trust_failure both_failures wrong_uid ownership_changed unexpected_request \
+for mode in good private public_failure trust_failure both_failures wrong_uid ownership_changed identity_changed unexpected_request \
     root_app wrong_owner fixture_failure wrong_sdk install_failure no_result before_failure after_failure \
     server_changed start_failure capture_failure remote existing_container existing_volume existing_network existing_evidence bad_url \
     webview_good webview_private webview_document_failure webview_trust_failure webview_bad_target webview_bad_title \
@@ -375,7 +402,15 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
     after_failure|server_changed|both_failures) grep -Fxq RUNTIME_STATUS=fail "$state/evidence/manifest.env" ;;
     ownership_changed) grep -Fxq OCI_OWNERSHIP_STATUS=fail "$state/evidence/manifest.env" ;;
   esac
-  [ ! -e "$state/container" ]; [ ! -e "$state/volume" ]; [ ! -e "$state/network" ]
+  if [ "$status" -eq 0 ]; then
+    [ ! -e "$state/container" ]; [ ! -e "$state/volume" ]; [ ! -e "$state/network" ]
+    grep -Fxq CAPTURE_STATUS=pass "$state/evidence/manifest.env"
+    grep -Fxq CLEANUP_STATUS=pass "$state/evidence/manifest.env"
+  elif [ -e "$state/container" ]; then
+    [ -e "$state/volume" ]
+    grep -Fxq CLEANUP_STATUS=not-tested "$state/evidence/manifest.env"
+    ! grep -Eq '^(rm|volume rm|network rm) ' "$state/docker.log"
+  fi
   ! grep -E '^create .*--(dns|add-host|network host)' "$state/docker.log"
 done
 for setting in 'ROYD_NETWORK_TLS_ROUNDS=0' 'ROYD_NETWORK_TLS_ROUNDS=101' 'ROYD_NETWORK_TLS_ROUNDS=01' \
