@@ -764,7 +764,13 @@ class Trial:
                 self.manifest['CAPTURE_STATUS'] = 'pass'
                 capture_ok = True
             self.attempt('complete evidence capture', capture)
-        if capture_ok and (not self.observers or self.manifest['DETACH_STATUS'] == 'pass'):
+        # A captured failure is still a failed trial. Keep its owned resources
+        # available for diagnosis after restoring policy and detaching
+        # observers; only a clean trial may remove them.
+        failed_stage = any(value == 'fail' for key, value in self.manifest.items()
+                           if key.endswith('_STATUS') and key not in ('RESULT_STATUS', 'CLEANUP_STATUS'))
+        if capture_ok and not self.failures and not failed_stage and \
+                (not self.observers or self.manifest['DETACH_STATUS'] == 'pass'):
             self.manifest['CLEANUP_STATUS'] = 'fail'
             def cleanup():
                 self.before_owned_cleanup()

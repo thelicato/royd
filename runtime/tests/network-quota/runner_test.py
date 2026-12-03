@@ -60,6 +60,17 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(t.manifest['RESULT_STATUS'], 'fail')
         self.assertTrue(t.failures)
 
+    def test_captured_failed_workload_keeps_owned_resources(self):
+        t = self.configure()
+        t.manifest['WORKLOAD_STATUS'] = 'fail'
+        t.finish()
+        self.assertEqual(t.manifest['CAPTURE_STATUS'], 'pass')
+        self.assertEqual(t.manifest['RESTORE_STATUS'], 'pass')
+        self.assertEqual(t.manifest['CLEANUP_STATUS'], 'not-tested')
+        self.assertEqual(t.manifest['RESULT_STATUS'], 'fail')
+        self.assertFalse(any(isinstance(x, list) and x[:2] == ['docker', 'rm'] for x in self.calls))
+        self.assertFalse(any(isinstance(x, list) and x[:3] == ['docker', 'volume', 'rm'] for x in self.calls))
+
     def test_unfinished_transport_helper_preserves_captured_container_and_volume(self):
         from transport import TransportTrial
         from unittest.mock import Mock
@@ -95,6 +106,8 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(t.manifest['RUNTIME_STATUS'], 'fail')
         self.assertEqual(t.manifest['RESULT_STATUS'], 'fail')
         self.assertEqual(t.manifest['CAPTURE_STATUS'], 'pass')
+        self.assertEqual(t.manifest['CLEANUP_STATUS'], 'not-tested')
+        self.assertFalse(any(isinstance(x, list) and x[:2] == ['docker', 'rm'] for x in self.calls))
 
     def test_quota_request_timeout_retains_restore_obligation(self):
         t = self.trial
