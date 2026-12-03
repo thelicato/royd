@@ -9,7 +9,7 @@ royd runs Android directly in OCI containers on the host Linux kernel, without Q
 royd is an independent AOSP-based project with owned products, runtime helpers and Android patches. See [acknowledgements](docs/acknowledgements.md) for prior art.
 
 > [!IMPORTANT]
-> royd is experimental and has no published image yet. The active baseline is Android 15 x86_64, standard graphical, software rendering and privileged rootful Docker. Local build and component validation do not yet establish support. See the [acceptance checklist](docs/android15-completion.md) for current status. Read [known limitations](docs/known-limitations.md) and [security](docs/security.md) before use.
+> royd is experimental and has no published image yet. The Android 15 x86_64 standard graphical software baseline has passed local acceptance on the tested privileged rootful Docker host. This is a scoped result, not a guarantee for other hosts, profiles or Android releases. See the [acceptance checklist](docs/android15-completion.md), [known limitations](docs/known-limitations.md) and [security](docs/security.md) before use.
 
 ## Requirements
 
@@ -88,6 +88,6 @@ make runtime-smoke-test
 make runtime-qualification
 ```
 
-Runtime tests require an imported image and create disposable resources. Use fresh evidence directories; preserve failures. Full support also requires a clean build, application/network/endurance checks and reviewed host evidence.
+Runtime tests require an imported image and create disposable resources. Use fresh evidence directories and preserve failures. Support for another image, profile or host requires its own clean build, application/network/resource checks and reviewed host evidence.
 
 Start with the [development guide](docs/development-notes.md), [architecture](docs/architecture.md), [runtime validation](docs/validation.md), [reference hosts](docs/reference-hosts.md) and [Android 15 completion checklist](docs/android15-completion.md). [AGENTS.md](AGENTS.md) contains repository working rules; the [roadmap](docs/roadmap.md) lists future priorities.

@@ -1,18 +1,17 @@
 # Roadmap
 
-The current priority is acceptance of the Android 15 container baseline. Detailed release gates live in the [completion checklist](android15-completion.md); validation status is distinct from implementation and support. Read [known limitations](known-limitations.md) before interpreting local results.
+The defined Android 15 container baseline has passed local acceptance on the tested host. Detailed gates and their scope live in the [completion checklist](android15-completion.md). The image has not been published, and other hosts, profiles and releases require separate validation. Read [known limitations](known-limitations.md) before interpreting local results.
 
 ## Android 15 baseline
 
-| Area | Implemented foundation | Remaining acceptance |
+| Area | Locally accepted baseline | Beyond this baseline |
 | --- | --- | --- |
-| Product/build | Independent pinned AOSP products, owned integration/patches, resolved configuration checks, OCI packaging and image metadata. | Renew the candidate after the native ANR-timer correction, then complete runtime/host and release acceptance. |
-| Container lifecycle | Init as PID1, private binderfs, delegated cgroup-v2 memory, memfd, persistent data, health and stdout/stderr logging. | Same-candidate Docker/Compose, Binder isolation, ADB modes and restart acceptance. |
-| Apps and graphics | ANGLE/SwiftShader, memfd allocator/mapper, client composition, software codecs, scoped presentation/vsync/worker corrections and optional-feature Settings handling. | Final ordinary-app/search/storage/media workflows, streaming, focus/lifecycle and single/multi-instance responsiveness. |
-| Networking | OCI-owned IPv4 publication, DNS/TLS, cgroup UID/metered/Data Saver policy, TCX accounting/quotas and real alert callbacks. | Final DNS modes, enforcement/restoration, segmentation, recorded history, concurrency and service recovery. |
-| Resources | Low-memory/default display, optional resource/display profiles and measurement tooling. | Defined combined soak, multi-instance workload and reviewed resource growth. No RAM minimum or speed claim. |
-| Host/security | Explicit host contract, scoped host-control protections, experimental exact-capability policy and reference-host bundle tooling. | Reviewed final baseline host/kernel/security evidence. Privileged Docker remains the baseline. |
-| Documentation/release | Runtime/build/validation guides and explicit limitations. | Final same-candidate support review and release instructions. |
+| Product/build | Pinned AOSP and owned integration, clean resolved build, verified OCI archive and imported image identity. | Publication and another image revision require a fresh provenance review. |
+| Container lifecycle | Init as PID 1, private Binder, Docker/Compose, persistent data, both ADB modes and service/container restart gates. | Other engines and reduced privileges remain separate. |
+| Apps and graphics | Ordinary app/search/storage/media, software rendering and timed scrcpy with full runtime checks. | Continuous visual quality and every historical responsiveness cause remain unestablished. |
+| Networking | OCI-owned IPv4 `eth0`, both DNS modes, ordinary-app TLS, UID policy, accounting, quotas/alerts and named recovery gates. | IPv6-only, VPN, multiple interfaces, forwarding and uninterrupted restart-window enforcement remain separate. |
+| Resources | Combined WebView/network restart workload, two simultaneous instances and reviewed memory samples. | No supported RAM minimum, day-long endurance or speed advantage follows. |
+| Host/security | Reviewed kernel/security evidence and verified reference-host bundle on privileged rootful Docker. | Another host needs its own compatibility evidence. |
 
 Historical ANR/watchdog causes remain partly unestablished and are accepted as documented uncertainty. This does not waive any final-candidate responsiveness or security check, change Watchdog policy or permit passing retries to erase failures.
 

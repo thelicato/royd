@@ -77,9 +77,9 @@ Display defaults are stored as the OCI image command so normal Docker arguments 
 
 ## Qualification scope
 
-Android 15 x86_64 standard graphical, software rendering, low-memory mode and privileged rootful Docker have reviewed boot, runtime, Binder-isolation and timed scrcpy evidence on a CachyOS KVM guest. This covers the recorded configuration and workloads. It does not establish native-host scheduling behaviour, other profiles or general compatibility.
+Android 15 x86_64 standard graphical, software rendering, low-memory mode and privileged rootful Docker passed local acceptance on the tested host. The reviewed candidate has clean-build provenance, full runtime and Binder isolation, timed scrcpy, ordinary-app DNS/HTTPS and policy enforcement, persistence/restarts, a combined WebView/network restart workload and a verified reference-host bundle. This covers the recorded configuration and workloads; it establishes no minimum RAM, native-host scheduling guarantee, other profile or general host compatibility.
 
-Final acceptance still requires a clean candidate build, ordinary-app networking, persistence/restart and resource-soak validation, and a verified reference-host bundle. A separate VPS startup-health failure and an earlier SystemUI service-start ANR remain unresolved. See [the completion checklist](android15-completion.md) and [known limitations](known-limitations.md).
+Earlier startup-health and SystemUI ANR failures remain historical uncertainties. They are retained and are not described as fixed. See [the completion checklist](android15-completion.md) and [known limitations](known-limitations.md).
 
 ## OCI image identity
 
