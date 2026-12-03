@@ -154,6 +154,10 @@ runtime-network-policy-concurrent-test:
 runtime-network-policy-limit-test:
 	./runtime/scripts/network-policy-limit-test.sh
 
+.PHONY: runtime-network-policy-transport-test
+runtime-network-policy-transport-test:
+	./runtime/scripts/network-policy-transport-test.sh
+
 .PHONY: runtime-network-policy-restart-test
 runtime-network-policy-restart-test:
 	./runtime/scripts/network-policy-restart-test.sh

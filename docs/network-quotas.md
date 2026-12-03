@@ -1,6 +1,6 @@
 # Android 15 container network quotas and alerts
 
-The Android 15 backend implements private interface IP accounting, packet-path shared quotas, sampled global/associated alerts, hard-limit feedback and framework policy recovery. Dedicated local fixtures cover these paths; final clean-candidate acceptance remains pending. The scope is one OCI-owned IPv4 `eth0`, privileged rootful Docker and the declared host capabilities. See [known limitations](known-limitations.md#networking-and-storage) and [the completion checklist](android15-completion.md).
+The Android 15 backend implements private interface IP accounting, packet-path shared quotas, sampled global/associated alerts, hard-limit feedback and framework policy recovery. Dedicated local fixtures cover these paths on the scoped Android 15 candidate. The scope is one OCI-owned IPv4 `eth0`, privileged rootful Docker and the declared host capabilities. See [known limitations](known-limitations.md#networking-and-storage) and [the completion checklist](android15-completion.md).
 
 ## Established source boundary
 
@@ -296,6 +296,18 @@ ROYD_IMAGE=sha256:<qualified-image> make runtime-network-policy-concurrent-test
 This host-only gate extends the owned continuity workload without changing its 1,536 attempts, exact two admissions/1,534 denials, byte accounting, privilege, source, noise or runtime assertions. It arms an associated threshold of 1,228 admitted IP bytes, requires one real receipt alongside actual hard/global receipts during the stream, then replaces the associated window while later attempts remain. The fresh window must use the current 2,456 admitted bytes as its baseline and remain armed without a second receipt from denied attempts. Retain the entire three-type ledger and verify root control acknowledgements, packet-prefix timing, generations, monotonic maps and a subsequent quiet interval. Default continuity retains its original strict callback types.
 
 Refresh the ordinary baseline before entering the bounded native-only phase so UI orchestration cannot delay associated-window replacement beyond stream completion. Preserve actual overlap, packet counts and every deadline. Cleanup requires both native-process completion and the inherited policy-restoration guard; stopped helpers alone never authorise deleting unrestored state. This gate covers one crossing/replacement/denied-traffic/cancellation case, not every in-flight/provider race.
+
+## Framework-owned TCP quota and recovery
+
+```sh
+ROYD_IMAGE=sha256:<qualified-image> \
+  ROYD_POLICY_TRANSPORT_OUTPUT_DIR=<new-directory> \
+  make runtime-network-policy-transport-test
+```
+
+This controlled routed-IPv4 gate first runs the complete ordinary-UID framework hard-limit matrix. It then installs a finite framework policy while two native TCP workers on distinct CPUs share the same private `eth0` budget. Require independent pre/post-hook IP-byte accounting, a rejected whole GSO aggregate, a real `eth0` hard-limit callback, a conservative one-byte allowance that admits no further fixture packet, policy removal and bounded `INT64_MAX` restoration, complete bidirectional streams and exact payload coverage. The header observer must show only the two fixture flows in the transport window, with no loss. Full Android runtime, policy restoration, raw policy capture and owned cleanup remain mandatory.
+
+The stock framework can issue another one-byte generation when denied TCP retransmissions trigger another hard-limit callback. The witness checks each ordered callback and every held packet boundary; it does not demand a single callback for the entire TCP session. Independently named `globalAlert` callbacks may accompany the transfer and are checked by identity and order, never counted as the required hard-limit event. A direct netd quota fixture that assumes its finite generation remains installed after framework feedback is unsuitable for this case. Keep its failed evidence; use the framework-owned witness for this policy path. This scoped result does not establish uninterrupted enforcement through service replacement or unflushed crash durability.
 
 ## Required qualification
 
