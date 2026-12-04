@@ -1,0 +1,111 @@
+diff --git a/system/core/init/builtins.cpp b/system/core/init/builtins.cpp
+index 4c87e2c..709cebc 100644
+--- a/system/core/init/builtins.cpp
++++ b/system/core/init/builtins.cpp
+@@ -44,9 +44,12 @@
+ #include <sys/wait.h>
+ #include <unistd.h>
+
++#include <algorithm>
++#include <iterator>
+ #include <map>
+ #include <memory>
+ #include <mutex>
++#include <string_view>
+
+ #include <android-base/chrono_utils.h>
+ #include <android-base/file.h>
+@@ -867,6 +870,63 @@ static bool ShouldSkipRoydHostPowerWrite(const std::string& path) {
+     return container != nullptr && strcmp(container, "1") == 0 && is_selinux_enabled() <= 0;
+ }
+
++// These literal init targets belong to the shared kernel. Keep other paths on
++// the stock builtin paths, including procfs controls owned by a namespace.
++static bool ShouldSkipRoydHostKernelControl(std::string_view path) {
++    static constexpr std::string_view kHostKernelControls[] = {
++            "/proc/cpu/alignment",
++            "/proc/sys/abi/swp",
++            "/proc/sys/kernel/hung_task_check_count",
++            "/proc/sys/kernel/hung_task_panic",
++            "/proc/sys/kernel/hung_task_timeout_secs",
++            "/proc/sys/kernel/hung_task_warnings",
++            "/proc/sys/kernel/kptr_restrict",
++            "/proc/sys/kernel/modprobe",
++            "/proc/sys/kernel/panic_on_oops",
++            "/proc/sys/kernel/perf_cpu_time_max_percent",
++            "/proc/sys/kernel/perf_event_max_sample_rate",
++            "/proc/sys/kernel/perf_event_mlock_kb",
++            "/proc/sys/kernel/perf_event_paranoid",
++            "/proc/sys/kernel/randomize_va_space",
++            "/proc/sys/kernel/sched_child_runs_first",
++            "/proc/sys/kernel/sched_latency_ns",
++            "/proc/sys/kernel/sched_schedstats",
++            "/proc/sys/kernel/sched_tunable_scaling",
++            "/proc/sys/kernel/sched_wakeup_granularity_ns",
++            "/proc/sys/kernel/sysrq",
++            "/proc/sys/vm/dirty_background_ratio",
++            "/proc/sys/vm/dirty_expire_centisecs",
++            "/proc/sys/vm/drop_caches",
++            "/proc/sys/vm/min_free_order_shift",
++            "/proc/sys/vm/mmap_min_addr",
++            "/proc/sys/vm/overcommit_memory",
++            "/proc/sys/vm/watermark_boost_factor",
++            "/proc/sysrq-trigger",
++            "/sys/kernel/mm/lru_gen/enabled",
++            "/sys/module/dm_bufio/parameters/max_age_seconds",
++            "/sys/module/dm_verity/parameters/prefetch_cluster",
++            "/sys/power/autosleep",
++            "/sys/power/state",
++            "/sys/power/sync_on_suspend",
++            "/sys/power/wake_lock",
++            "/sys/power/wake_unlock",
++            "/sys/power/wakeup_count",
++    };
++    if (std::find(std::begin(kHostKernelControls), std::end(kHostKernelControls), path) ==
++        std::end(kHostKernelControls)) {
++        return false;
++    }
++
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || strcmp(container, "1") != 0) {
++        return false;
++    }
++    const int saved_errno = errno;
++    const bool skip = access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT;
++    errno = saved_errno;
++    return skip;
++}
++
+ static Result<void> do_write(const BuiltinArguments& args) {
+     if (ShouldSkipRoydHostPowerWrite(args[1])) {
+         static std::once_flag logged;
+@@ -875,6 +935,9 @@ static Result<void> do_write(const BuiltinArguments& args) {
+         });
+         return {};
+     }
++    if (ShouldSkipRoydHostKernelControl(args[1])) {
++        return {};
++    }
+     if (auto result = WriteFile(args[1], args[2]); !result.ok()) {
+         return ErrorIgnoreEnoent()
+                << "Unable to write to file '" << args[1] << "': " << result.error();
+@@ -1011,6 +1074,9 @@ static Result<void> do_chown(const BuiltinArguments& args) {
+         }
+     }
+
++    if (ShouldSkipRoydHostKernelControl(path)) {
++        return {};
++    }
+     if (lchown(path.c_str(), *uid, *gid) == -1) {
+         return ErrnoErrorIgnoreEnoent() << "lchown() failed";
+     }
+@@ -1033,6 +1099,9 @@ static mode_t get_mode(const char *s) {
+
+ static Result<void> do_chmod(const BuiltinArguments& args) {
+     mode_t mode = get_mode(args[1].c_str());
++    if (ShouldSkipRoydHostKernelControl(args[2])) {
++        return {};
++    }
+     if (fchmodat(AT_FDCWD, args[2].c_str(), mode, AT_SYMLINK_NOFOLLOW) < 0) {
+         return ErrnoErrorIgnoreEnoent() << "fchmodat() failed";
+     }
