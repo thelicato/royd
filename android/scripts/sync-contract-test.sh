@@ -2096,15 +2096,50 @@ SRC
     fi
     if [ ! -f system/core/init/builtins.cpp ]; then
       cat > system/core/init/builtins.cpp <<'SRC'
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include <map>
 #include <memory>
 
 #include <android-base/chrono_utils.h>
+#include <android-base/file.h>
+
 
 static Result<void> do_write(const BuiltinArguments& args) {
     if (auto result = WriteFile(args[1], args[2]); !result.ok()) {
         return ErrorIgnoreEnoent()
                << "Unable to write to file '" << args[1] << "': " << result.error();
+    }
+    return {};
+}
+
+static Result<void> do_chown(const BuiltinArguments& args) {
+    auto uid = DecodeUid(args[1]);
+    if (!uid.ok()) {
+        return Error() << "Unable to decode UID for '" << args[1] << "': " << uid.error();
+    }
+
+    const std::string& path = (args.size() == 4) ? args[3] : args[2];
+    Result<gid_t> gid = -1;
+    if (args.size() == 4) {
+        gid = DecodeUid(args[2]);
+        if (!gid.ok()) {
+            return Error() << "Unable to decode GID for '" << args[2] << "': " << gid.error();
+        }
+    }
+
+    if (lchown(path.c_str(), *uid, *gid) == -1) {
+        return ErrnoErrorIgnoreEnoent() << "lchown() failed";
+    }
+
+    return {};
+}
+
+static Result<void> do_chmod(const BuiltinArguments& args) {
+    mode_t mode = get_mode(args[1].c_str());
+    if (fchmodat(AT_FDCWD, args[2].c_str(), mode, AT_SYMLINK_NOFOLLOW) < 0) {
+        return ErrnoErrorIgnoreEnoent() << "fchmodat() failed";
     }
     return {};
 }
@@ -3184,6 +3219,9 @@ grep -Fq 'bool useSuspendCounter = true, bool disableKernelWakeLocks = false);' 
   "$tmp/src/system/hardware/interfaces/suspend/1.0/default/SystemSuspend.h"
 grep -Fq 'ShouldSkipRoydHostPowerWrite(args[1])' "$tmp/src/system/core/init/builtins.cpp"
 grep -Fq 'ROYD: skipping init writes to host power controls' "$tmp/src/system/core/init/builtins.cpp"
+grep -Fq 'ShouldSkipRoydHostKernelControl(args[1])' "$tmp/src/system/core/init/builtins.cpp"
+grep -Fq 'ShouldSkipRoydHostKernelControl(path)' "$tmp/src/system/core/init/builtins.cpp"
+grep -Fq 'ShouldSkipRoydHostKernelControl(args[2])' "$tmp/src/system/core/init/builtins.cpp"
 grep -Fq 'android::base::InitLogging(argv, &android::base::StderrLogger, InitAborter);' \
   "$tmp/src/system/core/init/util.cpp"
 grep -Fq 'ROYD: routing init diagnostics to container stderr' "$tmp/src/system/core/init/util.cpp"

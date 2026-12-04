@@ -18,6 +18,8 @@ docker run --privileged ... royd:dev
 
 Docker privileged mode grants all Linux capabilities, broad host-device access, and relaxes the normal container security profiles. It is intentionally retained until the independent Android build and boot path is proven on reference hosts.
 
+Android 15 init skips writes and ownership or mode changes to the shared kernel paths listed in its [host-control patch](../android/patches/android-15.0.0_r36/0098-init-preserve-host-kernel-controls.patch) when `ROYD_CONTAINER=1` and probing `/sys/fs/selinux/enforce` returns `ENOENT`. The list includes SysRq, module autoloading, perf, VM tunables and power controls. Other paths and probe outcomes follow the existing init handling, including namespace-local networking and cgroup setup.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:
