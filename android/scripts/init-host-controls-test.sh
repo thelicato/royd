@@ -2,7 +2,13 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-patch="$root/android/patches/android-15.0.0_r36/0098-init-preserve-host-kernel-controls.patch"
+version=${1:?usage: init-host-controls-test.sh 15 or 16}
+case "$version" in
+  15) patch=android-15.0.0_r36/0098-init-preserve-host-kernel-controls.patch ;;
+  16) patch=android-16.0.0_r4/0001-init-preserve-host-kernel-controls.patch ;;
+  *) printf 'Unsupported init host-control contract: Android %s\n' "$version" >&2; exit 2 ;;
+esac
+patch="$root/android/patches/$patch"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -78,6 +84,9 @@ int main() {
             "/sys/power/state",
             "/sys/power/autosleep",
             "/sys/power/sync_on_suspend",
+#if ROYD_TEST_ANDROID_VERSION == 16
+            "/proc/sys/vm/dirty_writeback_centisecs",
+#endif
     };
     const char* ordinary_paths[] = {
             "/proc/sys/kernel/hostname",
@@ -116,6 +125,7 @@ int main() {
     }
 }
 CPP
-c++ -std=c++17 -Wall -Wextra -Werror "$tmp/host-controls.cpp" -o "$tmp/host-controls"
+c++ -std=c++17 -Wall -Wextra -Werror -DROYD_TEST_ANDROID_VERSION="$version" \
+  "$tmp/host-controls.cpp" -o "$tmp/host-controls"
 "$tmp/host-controls"
-printf '%s\n' 'Android 15 init host kernel control contract passed'
+printf 'Android %s init host kernel control contract passed\n' "$version"

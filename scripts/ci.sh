@@ -71,7 +71,8 @@ run ./android/scripts/android15-statsd-container-test.sh
 run ./android/scripts/android15-memory-events-container-test.sh
 run ./android/scripts/android15-task-persister-container-test.sh
 run ./android/scripts/android15-host-power-container-test.sh
-run ./android/scripts/android15-init-host-controls-test.sh
+run ./android/scripts/init-host-controls-test.sh 15
+run ./android/scripts/init-host-controls-test.sh 16
 run ./android/scripts/android15-framework-readiness-container-test.sh
 run ./android/scripts/android15-settings-hardware-container-test.sh
 run ./android/scripts/android15-settings-emergency-test.sh

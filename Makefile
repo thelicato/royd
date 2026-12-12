@@ -32,7 +32,7 @@
 .PHONY: android15-memory-events-container-test
 .PHONY: android15-task-persister-container-test
 .PHONY: android15-host-power-container-test
-.PHONY: android15-init-host-controls-test
+.PHONY: android15-init-host-controls-test android16-init-host-controls-test
 .PHONY: android15-framework-readiness-container-test
 .PHONY: android15-settings-hardware-container-test
 .PHONY: android15-settings-emergency-test android15-settings-search-container-test android15-settings-service-container-test android15-settings-hearing-aid-container-test
@@ -619,7 +619,10 @@ android15-host-power-container-test:
 	./android/scripts/android15-host-power-container-test.sh
 
 android15-init-host-controls-test:
-	./android/scripts/android15-init-host-controls-test.sh
+	./android/scripts/init-host-controls-test.sh 15
+
+android16-init-host-controls-test:
+	./android/scripts/init-host-controls-test.sh 16
 
 android15-framework-readiness-container-test:
 	./android/scripts/android15-framework-readiness-container-test.sh

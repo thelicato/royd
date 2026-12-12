@@ -20,6 +20,8 @@ Docker privileged mode grants all Linux capabilities, broad host-device access, 
 
 Android 15 init skips writes and ownership or mode changes to the shared kernel paths listed in its [host-control patch](../android/patches/android-15.0.0_r36/0098-init-preserve-host-kernel-controls.patch) when `ROYD_CONTAINER=1` and probing `/sys/fs/selinux/enforce` returns `ENOENT`. The list includes SysRq, module autoloading, perf, VM tunables and power controls. Other paths and probe outcomes follow the existing init handling, including namespace-local networking and cgroup setup.
 
+The [Android 16 host-control patch](../android/patches/android-16.0.0_r4/0001-init-preserve-host-kernel-controls.patch) uses the same gate and also guards `dirty_writeback_centisecs`, which stock Android 16 init writes during its background writeback tuning action. The patch covers the three init operations. Android 16 still requires build and host qualification.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:
