@@ -30,4 +30,4 @@ Repository-owned AOSP patches belong under `android/patches/<AOSP tag>` and are 
 
 ## Prior art
 
-Other Android container projects may be studied as prior art, but they must not become hidden build or runtime dependencies. When a design is materially influenced by another project, credit it in [`acknowledgements.md`](acknowledgements.md) and prefer an independent implementation based on upstream Linux and AOSP interfaces.
+Other Android container projects may be studied as prior art, but they must not become hidden build or runtime dependencies. When a design is materially influenced by another project, credit it in [`acknowledgements.md`](../acknowledgements.md) and prefer an independent implementation based on upstream Linux and AOSP interfaces.

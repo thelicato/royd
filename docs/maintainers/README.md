@@ -1,6 +1,6 @@
-# Development guide
+# Maintainer guide
 
-royd owns its AOSP integration and OCI image. Start with [architecture](architecture.md), [building](building.md) and [AGENTS.md](../AGENTS.md) for project rules. The [Android 15 completion checklist](android15-completion.md) defines the active baseline and release requirements.
+Start with the [architecture](../architecture.md), [build guide](../building.md) and [repository working rules](../../AGENTS.md). Use the [dependency policy](dependency-policy.md) when changing the build or runtime integration.
 
 ## Source layout
 
@@ -24,8 +24,19 @@ royd owns its AOSP integration and OCI image. Start with [architecture](architec
 
 The build reapplies/checks repository patches before compilation, including incremental builds. Do not edit installed AOSP files by hand or change already-applied patch content without controlled reverse/reapplication. Preserve old symbols and image/archive identities needed by retained diagnostics before a clean build replaces outputs.
 
+## Validation and planning
+
+- [CI and compatibility reports](ci.md)
+- [Clean build matrix](build-validation.md)
+- [Release validation](release-validation.md)
+- [Runtime qualification](runtime-qualification.md) and [workload validation](validation.md)
+- [Graphics validation](graphics-validation.md) and [network quota validation](network-quotas.md)
+- [Reference host evidence](reference-hosts.md)
+- [Comparative measurements](comparative-measurements.md)
+- [Roadmap](roadmap.md)
+
 ## Documentation and claims
 
 Write guides around current behaviour, commands, requirements and known limitations. Keep detailed trial history in Git and retained evidence; do not append numbered task reports, machine-local paths or conversational hand-offs to user documentation. Link source and reproducible checks where implementation details matter.
 
-A passing test, local boot or streaming recording establishes only its stated scope. Use the exact image/profile/policy identity for claims. Historical causes that remain unestablished are listed in [known limitations](known-limitations.md), while every final-candidate failure gate remains mandatory. A fixed bug must not be presented as a universal responsiveness, isolation or performance guarantee.
+A passing test, local boot or streaming recording establishes only its stated scope. Use the exact image/profile/policy identity for claims. Historical causes that remain unestablished are listed in [known limitations](../known-limitations.md), while every final-candidate failure gate remains mandatory. A fixed bug must not be presented as a universal responsiveness, isolation or performance guarantee.

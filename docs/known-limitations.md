@@ -1,6 +1,6 @@
 # Known limitations
 
-royd is experimental and has no published image. The defined Android 15 baseline passed local clean-build, application, network, resource and reference-host acceptance on the tested privileged Docker host. This does not qualify another host, image or profile. See [the completion checklist](android15-completion.md) and [support policy](support-policy.md).
+royd is experimental. Build and import the image locally. Compatibility evidence applies to the specific host, image and profile tested. See the [support policy](support-policy.md).
 
 ## Android 15 scope
 
@@ -10,13 +10,9 @@ Printing, Bluetooth, NFC, camera, telephony and other optional peripherals may b
 
 ## Responsiveness and visual quality
 
-Earlier development images produced WebView/Launcher focus ANRs and startup SystemServer pre-watchdogs. Available captures do not establish every cause: some pre-trigger thread/checker data was not retained, and late samples cannot establish the duration or cause of an earlier wait. Exact historical causal closure is deferred and accepted as a limitation. These failures are not claimed to be fixed or harmless.
+The causes of earlier WebView and Launcher focus ANRs, SystemUI service-start ANRs and SystemServer pre-watchdogs remain partly unknown. A late thread sample cannot establish the cause or duration of an earlier wait. Release validation rejects ANRs, input timeouts and pre-watchdogs even when Android recovers.
 
-Final-candidate acceptance still rejects every retained ANR, input timeout and pre-watchdog, including failures followed by process recovery. Normal timeout policy, credential durability, permission checks and workload assertions remain unchanged. A new occurrence requires investigation; a successful later repetition does not erase a failure.
-
-An earlier VPS image produced a startup-health failure and a SystemUI service-start ANR whose triggering delay remains unestablished. The accepted candidate passed its own startup, full runtime and workload checks; those passes do not explain or erase the earlier failures. A separate guard prevents the native ANR timer from freezing its own reporting process under the container gate. It does not establish the cause or resolution of the SystemUI ANR or earlier pre-watchdogs.
-
-Sampled blank Settings transitions have been attributed to a stock opaque splash above advancing app buffers, and specific hand-off waits to BufferQueue backpressure with later progress. This explains those captures only. Faded/blank video samples and hand-off warnings remain in retained evidence. Successful scrcpy encoding/decoding and discrete screenshots do not guarantee continuous visual quality, bounded launch latency or universal deadlock absence. See [graphics](graphics.md).
+Some sampled blank Settings transitions showed an opaque Android splash while the app continued rendering. Specific buffer waits showed backpressure followed by progress. These observations apply to the sampled transitions. Decodable recordings and screenshots provide limited evidence of visual continuity and launch latency. See [graphics](graphics.md).
 
 ## Networking and storage
 
@@ -30,4 +26,4 @@ Storage totals describe the `/data` filesystem's shared backing pool, not reserv
 
 The kernel must provide the required Binder/binderfs and enabled network-backend facilities; [hardware contract](hardware-contract.md) describes the current requirements. Missing host-global GPU/memory tracepoint and CPU-frequency data is reported as unavailable rather than measured zero. Container-scoped tracing/energy attribution is not implied by a successful boot.
 
-No minimum RAM figure, performance-mode speed advantage or cross-runtime performance comparison is claimed. Measurements must state the exact host, image, limits, profiles and workload. An external comparator requesting host-global changes must be run on a disposable separate kernel or under a separately reviewed common containment policy. See [benchmarking](benchmarking.md).
+Measured memory and responsiveness vary by host, image, profile and workload. Minimum RAM and performance comparisons remain unqualified. See [benchmarking](benchmarking.md) for measuring your workload.

@@ -174,7 +174,7 @@ make runtime-qualification-matrix
 make runtime-qualification-report
 ```
 
-The qualification gate also runs the stronger Binder identity isolation test, Docker health, SurfaceFlinger, container-log, security-mode, and host-side ADB checks. See [`../docs/runtime-qualification.md`](../docs/runtime-qualification.md).
+The qualification gate also checks Binder identities, Docker health, SurfaceFlinger, container logs, the security mode and host-side ADB. See [runtime qualification](../docs/maintainers/runtime-qualification.md).
 
 Generate a reference-host report with:
 

@@ -83,4 +83,4 @@ A verified bundle is still evidence for one exact tuple and host. The kernel evi
 
 ## Memory measurements
 
-Reference-host reports establish runtime compatibility, not minimum RAM requirements. Memory measurements should continue to use the separate workflow in [`low-memory.md`](low-memory.md), including an exact workload, memory limit, display profile, graphics mode, and settling time.
+Reference-host reports establish runtime compatibility, not minimum RAM requirements. Memory measurements should continue to use the separate workflow in [`low-memory.md`](../low-memory.md), including an exact workload, memory limit, display profile, graphics mode, and settling time.

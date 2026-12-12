@@ -18,8 +18,7 @@ royd keeps one repository-owned Android integration layer and applies it to pinn
 | 16 | `android-16.0.0_r4` | modern | `system`, `vendor`, `system_ext`, `product` | configured |
 | 17 | `android-17.0.0_r1` | modern | `system`, `vendor`, `system_ext`, `product` | configured |
 
-`baseline` means the default version used by the repository. `configured` means source, build metadata, and the modern compatibility family are wired but clean build and boot evidence is still required. `legacy-configured` means the source, legacy builder, product family, and partition contract are wired, but additional compatibility work is expected before the release can boot on a modern host.
-
+Android 15 is the default and has a validated x86_64 software graphics baseline on the tested rootful Docker hosts. `configured` and `legacy-configured` identify pinned build configurations that still need clean build and runtime evidence. See [known limitations](known-limitations.md) for the scope of the Android 15 result.
 
 ## Compatibility families
 
@@ -107,17 +106,4 @@ The Android version, required partition set, and memory compatibility class are 
 
 ## Compatibility policy
 
-Do not describe a version as supported merely because its product configuration parses. Every supported version must eventually pass:
-
-1. the static version and builder-family tests
-2. the resolved AOSP configuration preflight
-3. a clean x86_64 build
-4. a clean arm64 build
-5. OCI packaging and image inspection
-6. single-instance boot validation
-7. multi-instance Binder isolation validation
-8. graphics validation
-9. memory and security benchmark workflows
-10. any release-specific legacy memory compatibility tests
-
-Version-specific patches, when needed, must remain in this repository under `android/patches/<AOSP tag>/`.
+Compatibility applies to the tested release, architecture, profiles and host setup. See the [support policy](support-policy.md) for the evidence required and the [maintainer roadmap](maintainers/roadmap.md) for planned ports.

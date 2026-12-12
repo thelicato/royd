@@ -28,7 +28,7 @@ Support claims must state the Android version, architecture, image profile, HAL 
 
 ## Known limitations and historical failures
 
-Support is scoped to reviewed candidate evidence, with limitations stated explicitly. Earlier Android 15 ANRs and startup watchdogs have incomplete causal evidence and remain unestablished; exact historical attribution is accepted as a documented limitation. This does not establish that they are fixed or permit a candidate failure to pass. Every final-candidate responsiveness/security assertion remains mandatory, and failed results remain retained. See [known limitations](known-limitations.md) and [the completion checklist](android15-completion.md).
+State the limitations alongside any support claim. Release validation requires every applicable responsiveness and security check to pass and preserves failed results. See [known limitations](known-limitations.md) and [release validation](maintainers/release-validation.md).
 
 ## Evidence ownership
 

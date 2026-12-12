@@ -79,7 +79,7 @@ Display defaults are stored as the OCI image command so normal Docker arguments 
 
 Android 15 x86_64 standard graphical, software rendering, low-memory mode and privileged rootful Docker passed local acceptance on the tested host. The reviewed candidate has clean-build provenance, full runtime and Binder isolation, timed scrcpy, ordinary-app DNS/HTTPS and policy enforcement, persistence/restarts, a combined WebView/network restart workload and a verified reference-host bundle. This covers the recorded configuration and workloads; it establishes no minimum RAM, native-host scheduling guarantee, other profile or general host compatibility.
 
-Earlier startup-health and SystemUI ANR failures remain historical uncertainties. They are retained and are not described as fixed. See [the completion checklist](android15-completion.md) and [known limitations](known-limitations.md).
+See [known limitations](known-limitations.md) for responsiveness and compatibility limits.
 
 ## OCI image identity
 
