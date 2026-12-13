@@ -163,17 +163,21 @@ if run_entrypoint "$tmp/headless-release" "$tmp/no-version-auth.conf" "$tmp/no-v
   exit 1
 fi
 
-# The built-in Android 15 default must remain authenticated if loading fails.
+# Keep Android 15's authenticated fallback and place the Android 16 default
+# in the product partition, which owns device-defined properties.
 for sdk in 34 35 36; do
-  expected_secure=0
-  [ "$sdk" != 35 ] || expected_secure=1
-  actual_property=$(make -s --no-print-directory -f - PLATFORM_SDK_VERSION="$sdk" <<EOF_MAKE
+  case "$sdk" in
+    34) expected_properties='ro.adb.secure=0|' ;;
+    35) expected_properties='ro.adb.secure=1|' ;;
+    36) expected_properties='|ro.adb.secure=0' ;;
+  esac
+  actual_properties=$(make -s --no-print-directory -f - PLATFORM_SDK_VERSION="$sdk" <<EOF_MAKE
 include $repo_root/android/compat/modern/vendor.mk
 all:
-	@echo \$(PRODUCT_SYSTEM_DEFAULT_PROPERTIES)
+	@printf '%s|%s\\n' '\$(PRODUCT_SYSTEM_DEFAULT_PROPERTIES)' '\$(PRODUCT_PRODUCT_PROPERTIES)'
 EOF_MAKE
   )
-  [ "$actual_property" = "ro.adb.secure=$expected_secure" ]
+  [ "$actual_properties" = "$expected_properties" ]
 done
 
 if run_entrypoint "$tmp/graphical-release" "$tmp/invalid.conf" "$tmp/invalid-resource.prop" \

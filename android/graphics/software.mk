@@ -8,7 +8,11 @@ PRODUCT_VENDOR_PROPERTIES += \
 # select SwiftShader's standalone EGL/GLES libraries.
 ifeq ($(ROYD_SOFTWARE_EGL),angle)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/angle_default.mk)
+ifeq ($(PLATFORM_SDK_VERSION),36)
+PRODUCT_PRODUCT_PROPERTIES += service.sf.prime_shader_cache=false
+else
 PRODUCT_SYSTEM_PROPERTIES += service.sf.prime_shader_cache=false
+endif
 PRODUCT_VENDOR_PROPERTIES += ro.hardware.vulkan=pastel
 PRODUCT_PACKAGES += vulkan.pastel
 else
