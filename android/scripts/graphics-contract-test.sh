@@ -169,4 +169,10 @@ test ! -e "$work/vendor/royd/graphics_composer"
 ! grep -Fq 'BOARD_VENDOR_SEPOLICY_DIRS' "$work/device/royd/BoardConfigVersion.mk" || fail 'Android 14 unexpectedly selects composer3 vendor policy'
 grep -Fq 'PRODUCT_PACKAGES += android.hardware.graphics.composer@2.4-service' "$work/vendor/royd/version.mk"
 
+ROYD_ANDROID_VERSION=16 "$script_dir/install-royd.sh" "$work" standard >/dev/null
+grep -Fxq 'ROYD_SOFTWARE_EGL := angle' "$work/vendor/royd/graphics_backend.mk"
+grep -Fxq 'ROYD_SOFTWARE_EGL := angle' "$work/vendor/royd/version.mk"
+grep -Fxq 'ROYD_GRAPHICS_ALLOCATOR := gralloc0-memfd' "$work/vendor/royd/graphics_backend.mk"
+grep -Fxq 'ROYD_GRAPHICS_COMPOSER := 2.4' "$work/vendor/royd/graphics_backend.mk"
+
 printf '%s\n' 'Android graphics contract test passed'

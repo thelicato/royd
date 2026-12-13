@@ -62,6 +62,7 @@ esac
 graphics_mapper=
 graphics_composer=
 vulkan_hal=
+egl_selector=
 case "$graphics_backend:$sdk" in
   software:35)
     graphics_mode=software
@@ -79,6 +80,11 @@ case "$graphics_backend:$sdk" in
     graphics_allocator=gralloc0-memfd
     gralloc_hal=royd
     egl_hal=swiftshader
+    if [ "$sdk" = 36 ]; then
+      egl_hal=
+      egl_selector=angle
+      vulkan_hal=pastel
+    fi
     hwcomposer_hal=default
     allocator_readiness="[royd] graphics: allocator $graphics_allocator ready"
     ;;
@@ -139,6 +145,9 @@ if [ -n "$graphics_composer" ]; then
 fi
 assert_property ro.hardware.gralloc "$gralloc_hal"
 assert_property ro.hardware.egl "$egl_hal"
+if [ -n "$egl_selector" ]; then
+  assert_property persist.graphics.egl "$egl_selector"
+fi
 if [ -n "$vulkan_hal" ]; then
   assert_property ro.hardware.vulkan "$vulkan_hal"
 fi

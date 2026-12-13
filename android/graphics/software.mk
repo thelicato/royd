@@ -3,10 +3,9 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.opengles.version=196610 \
     ro.vendor.royd.graphics_backend=software
 
-# Android 15 moved GLES-over-software to ANGLE backed by SwiftShader's Vulkan
-# implementation. angle_default.mk selects ANGLE, while vulkan.pastel provides
-# the CPU Vulkan backend. Other pinned releases keep the existing SwiftShader
-# GLES contract until their software graphics path is validated.
+# For releases using ANGLE, select the stock ANGLE product configuration and
+# package SwiftShader's CPU Vulkan driver. Older configurations can still
+# select SwiftShader's standalone EGL/GLES libraries.
 ifeq ($(ROYD_SOFTWARE_EGL),angle)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/angle_default.mk)
 PRODUCT_SYSTEM_PROPERTIES += service.sf.prime_shader_cache=false

@@ -6,7 +6,7 @@ royd uses a software-first graphics contract so Android can start without a host
 
 ## Software path
 
-The software renderer is version-selected. Android 15 uses AOSP ANGLE from the system image; the other pinned releases retain the existing SwiftShader contract until their software path is validated separately. The allocator, mapper, and composer family is selected by the pinned Android contract rather than forced through one legacy ABI.
+Android 15 and the Android 16 build configuration select AOSP ANGLE over SwiftShader Vulkan. The Android 16 source tag supplies `vulkan.pastel` and omits the standalone SwiftShader EGL/GLES modules. The other pinned configurations still select standalone SwiftShader EGL/GLES. The allocator, mapper and composer are selected separately for each release.
 
 | Android | Allocator / mapper | Composer |
 | --- | --- | --- |

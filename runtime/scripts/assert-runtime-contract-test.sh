@@ -146,10 +146,13 @@ case "$1" in
           [ "$MOCK_SDK" = 35 ] && value= || value=royd
           ;;
         ro.hardware.egl)
-          [ "$MOCK_SDK" = 35 ] && value= || value=swiftshader
+          case "$MOCK_SDK" in 35|36) value= ;; *) value=swiftshader ;; esac
+          ;;
+        persist.graphics.egl)
+          value=${MOCK_ANGLE_SELECTOR-angle}
           ;;
         ro.hardware.vulkan)
-          [ "$MOCK_SDK" = 35 ] && value=pastel || value=
+          case "$MOCK_SDK" in 35|36) value=${MOCK_VULKAN_HAL-pastel} ;; *) value= ;; esac
           ;;
         ro.hardware.hwcomposer)
           [ "$MOCK_SDK" = 35 ] && value= || value=default
@@ -661,6 +664,19 @@ chmod +x "$tmp/docker"
 
 PATH="$tmp:$PATH" MOCK_SDK=35 "$script_dir/assert-runtime.sh" android15 >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=34 "$script_dir/assert-runtime.sh" android14 >/dev/null
+PATH="$tmp:$PATH" MOCK_SDK=36 "$script_dir/assert-runtime.sh" android16 >/dev/null
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_ANGLE_SELECTOR= \
+    "$script_dir/assert-runtime.sh" missing-angle >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted Android 16 without the ANGLE selector' >&2
+  exit 1
+fi
+grep -Fq 'persist.graphics.egl expected angle' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_VULKAN_HAL= \
+    "$script_dir/assert-runtime.sh" missing-pastel >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted Android 16 without SwiftShader Vulkan' >&2
+  exit 1
+fi
+grep -Fq 'ro.hardware.vulkan expected pastel' "$tmp/error"
 PATH="$tmp:$PATH" MOCK_SDK=35 MOCK_OPTIONAL_SERVICE_WARNING=1 \
   "$script_dir/assert-runtime.sh" optional-service-warning >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=35 MOCK_RECENTS_DIRECTORIES_PRESENT=1 MOCK_MISSING_RECENTS_MARKER=1 \
