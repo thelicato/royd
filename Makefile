@@ -48,7 +48,7 @@
 .PHONY: android15-binder-freezer-container-test
 .PHONY: android15-installer-frp-container-test
 .PHONY: android15-oci-network-container-test
-.PHONY: android15-host-clock-container-test
+.PHONY: android15-host-clock-container-test android16-host-clock-container-test
 .PHONY: android15-watchdog-container-test android16-watchdog-container-test
 .PHONY: android15-anr-timer-container-test
 .PHONY: android15-property-peer-context-container-test
@@ -713,6 +713,9 @@ android15-oci-network-container-test:
 
 android15-host-clock-container-test:
 	./android/scripts/android15-host-clock-container-test.sh
+
+android16-host-clock-container-test:
+	./android/scripts/host-clock-container-test.sh 16
 
 android15-watchdog-container-test:
 	./android/scripts/android15-watchdog-container-test.sh

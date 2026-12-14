@@ -108,6 +108,7 @@ run ./android/scripts/android15-binder-freezer-container-test.sh
 run ./android/scripts/android15-installer-frp-container-test.sh
 run ./android/scripts/android15-oci-network-container-test.sh
 run ./android/scripts/android15-host-clock-container-test.sh
+run ./android/scripts/host-clock-container-test.sh 16
 run ./android/scripts/android15-watchdog-container-test.sh
 run ./android/scripts/android16-watchdog-container-test.sh
 run ./android/scripts/android15-anr-timer-container-test.sh

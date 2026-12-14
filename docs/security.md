@@ -30,6 +30,8 @@ The [Android 16 init SysRq guard](../android/patches/android-16.0.0_r4/0004-init
 
 Android 16's [framework watchdog](../android/patches/android-16.0.0_r4/0005-framework-keep-watchdog-diagnostics-container-local.patch) skips SysRq requests for diagnostics and crash-loop recovery under the same gate. Process dumps, DropBox reporting, deadlines and process termination retain the platform behaviour. The pre-watchdog report records each blocked checker's start, sampled uptime and deadline.
 
+Android 16's [framework clock setters](../android/patches/android-16.0.0_r4/0006-framework-keep-container-host-clock-read-only.patch) leave the host wall clock and real-time clock read-only under that gate. AlarmManager reports that a clock change was declined. Permission checks, clock reads, time zones and independent confidence updates retain the platform behaviour.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:
