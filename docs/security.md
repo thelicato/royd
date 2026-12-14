@@ -32,6 +32,8 @@ Android 16's [framework watchdog](../android/patches/android-16.0.0_r4/0005-fram
 
 Android 16's [framework clock setters](../android/patches/android-16.0.0_r4/0006-framework-keep-container-host-clock-read-only.patch) leave the host wall clock and real-time clock read-only under that gate. AlarmManager reports that a clock change was declined. Permission checks, clock reads, time zones and independent confidence updates retain the platform behaviour.
 
+Android 16's [volume daemon](../android/patches/android-16.0.0_r4/0007-vold-scope-container-fuse-aborts.patch) restricts FUSE aborts to connections visible in its mount namespace under the same gate. It pins the control directory and rechecks visibility before writing to it so a recycled connection number cannot redirect the write. The existing virtiofs exclusion still applies.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

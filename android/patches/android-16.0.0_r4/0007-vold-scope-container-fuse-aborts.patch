@@ -1,0 +1,104 @@
+diff --git a/system/vold/Utils.cpp b/system/vold/Utils.cpp
+--- a/system/vold/Utils.cpp
++++ b/system/vold/Utils.cpp
+@@ -49,11 +49,13 @@
+ #include <sys/xattr.h>
+ #include <unistd.h>
+
++#include <algorithm>
+ #include <filesystem>
+ #include <list>
+ #include <mutex>
+ #include <regex>
+ #include <thread>
++#include <unordered_set>
+
+ #ifndef UMOUNT_NOFOLLOW
+ #define UMOUNT_NOFOLLOW 0x00000008 /* Don't follow symlink on umount */
+@@ -1492,14 +1494,76 @@
+     return true;
+ }
+
++static bool ScopeRoydFuseAborts() {
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || container[0] != '1' || container[1] != '\0') {
++        return false;
++    }
++    return access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT;
++}
++
++static std::unordered_set<std::string> GetMountedFuseConnectionIds() {
++    std::unordered_set<std::string> ids;
++    std::string mountInfo;
++    if (!ReadFileToString("/proc/self/mountinfo", &mountInfo)) {
++        PLOG(WARNING) << "Failed to read the current mount namespace for FUSE connections";
++        return ids;
++    }
++
++    for (const auto& line : android::base::Split(mountInfo, "\n")) {
++        const auto fields = android::base::Split(line, " ");
++        if (fields.size() < 10 || !StartsWith(fields[2], "0:")) {
++            continue;
++        }
++        const auto separator = std::find(fields.begin() + 6, fields.end(), "-");
++        if (fields.end() - separator < 4) {
++            continue;
++        }
++        const auto& type = *(separator + 1);
++        if (type != "fuse" && !StartsWith(type, "fuse.")) {
++            continue;
++        }
++        const std::string id = fields[2].substr(2);
++        if (!id.empty() && id.find_first_not_of("0123456789") == std::string::npos) {
++            ids.insert(id);
++        }
++    }
++    return ids;
++}
++
+ status_t AbortFuseConnections() {
+     namespace fs = std::filesystem;
+
+     static constexpr const char* kFuseConnections = "/sys/fs/fuse/connections";
+
++    const bool scopeToMountNamespace = ScopeRoydFuseAborts();
++    const auto mountedIds =
++            scopeToMountNamespace ? GetMountedFuseConnectionIds() : std::unordered_set<std::string>();
++
+     std::error_code ec;
+     for (const auto& itEntry : fs::directory_iterator(kFuseConnections, ec)) {
+-        std::string fsPath = itEntry.path().string() + "/filesystem";
++        std::string connectionPath = itEntry.path().string();
++        unique_fd connection;
++        if (scopeToMountNamespace) {
++            const auto id = itEntry.path().filename().string();
++            if (mountedIds.count(id) == 0) {
++                continue;
++            }
++
++            // Pin the control directory, then recheck visibility. A FUSE mount can
++            // disappear and its minor number can be recycled during enumeration.
++            connection.reset(open(connectionPath.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW |
++                                                              O_CLOEXEC));
++            if (!connection.ok()) {
++                PLOG(WARNING) << "Failed to pin FUSE connection " << connectionPath;
++                continue;
++            }
++            if (GetMountedFuseConnectionIds().count(id) == 0) {
++                continue;
++            }
++            connectionPath = StringPrintf("/proc/self/fd/%d", connection.get());
++        }
++        std::string fsPath = connectionPath + "/filesystem";
+         std::string fs;
+
+         // Virtiofs is on top of fuse and there isn't any user space daemon.
+@@ -1510,7 +1574,7 @@
+             continue;
+         }
+
+-        std::string abortPath = itEntry.path().string() + "/abort";
++        std::string abortPath = connectionPath + "/abort";
+         LOG(DEBUG) << "Aborting fuse connection entry " << abortPath;
+         bool ret = writeStringToFile("1", abortPath);
+         if (!ret) {

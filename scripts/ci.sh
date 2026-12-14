@@ -118,6 +118,7 @@ run ./android/scripts/android15-audio-activity-manager-container-test.sh
 run ./android/scripts/android15-audio-sensor-privacy-container-test.sh
 run ./android/scripts/android15-audio-sensor-privacy-locking-test.sh
 run ./android/scripts/android15-fuse-isolation-container-test.sh
+run ./android/scripts/android16-fuse-isolation-container-test.sh
 run ./android/scripts/android15-software-shader-cache-test.sh
 run ./android/scripts/display-contract-test.sh
 run ./android/scripts/config-check-test.sh

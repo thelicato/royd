@@ -60,7 +60,7 @@
 .PHONY: android15-audio-activity-manager-container-test
 .PHONY: android15-audio-sensor-privacy-container-test
 .PHONY: android15-audio-sensor-privacy-locking-test
-.PHONY: android15-fuse-isolation-container-test
+.PHONY: android15-fuse-isolation-container-test android16-fuse-isolation-container-test
 .PHONY: android15-software-shader-cache-test
 .PHONY: runtime-resource-profile-test
 .PHONY: runtime-resource-profile-benchmark
@@ -808,6 +808,9 @@ android15-audio-sensor-privacy-locking-test:
 
 android15-fuse-isolation-container-test:
 	./android/scripts/android15-fuse-isolation-container-test.sh
+
+android16-fuse-isolation-container-test:
+	./android/scripts/android16-fuse-isolation-container-test.sh
 
 android15-software-shader-cache-test:
 	./android/scripts/android15-software-shader-cache-test.sh
