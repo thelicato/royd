@@ -24,6 +24,8 @@ The [Android 16 host-control patch](../android/patches/android-16.0.0_r4/0001-in
 
 Under the same gate, Android 16's [network BPF loader](../android/patches/android-16.0.0_r4/0002-netbpfload-respect-shared-kernel-bpf-state.patch) leaves the host's unprivileged BPF and JIT sysctls alone. It accepts successful lookups of existing kernel-wide BPF IDs and continues through its own program loading and pinning. Lookup failures still fail startup when the kernel returns an error other than the normal end of enumeration.
 
+Android 16's [SystemSuspend service](../android/patches/android-16.0.0_r4/0003-suspend-keep-host-power-controls-isolated.patch) uses a blocking socket pair and in-process wake locks under that gate. It keeps wake-lock accounting and Binder tokens and reports forced suspend as unavailable. Read-only suspend statistics retain the platform behaviour.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

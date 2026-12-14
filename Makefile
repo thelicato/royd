@@ -31,7 +31,7 @@
 .PHONY: android15-statsd-container-test
 .PHONY: android15-memory-events-container-test
 .PHONY: android15-task-persister-container-test
-.PHONY: android15-host-power-container-test
+.PHONY: android15-host-power-container-test android16-system-suspend-container-test
 .PHONY: android15-init-host-controls-test android16-init-host-controls-test
 .PHONY: android15-framework-readiness-container-test
 .PHONY: android15-settings-hardware-container-test
@@ -506,6 +506,9 @@ android15-vold-container-test:
 
 android15-system-suspend-container-test:
 	./android/scripts/android15-system-suspend-container-test.sh
+
+android16-system-suspend-container-test:
+	./android/scripts/android16-system-suspend-container-test.sh
 
 android15-keystore2-container-test:
 	./android/scripts/android15-keystore2-container-test.sh

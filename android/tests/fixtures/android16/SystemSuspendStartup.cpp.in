@@ -1,0 +1,109 @@
+#include <initializer_list>
+
+#include <cassert>
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <cstdio>
+
+struct unique_fd {
+    int fd = -1;
+    explicit unique_fd(int n = -1) : fd(n) {}
+    void reset(int n) { fd = n; }
+    operator int() const { return fd; }
+};
+
+static int probe_result, probe_error, probes;
+static int control_opens, pairs, errors;
+static bool power_open_fails, socket_fails;
+enum Severity { INFO, ERROR, FATAL };
+struct FatalBoot {};
+struct Logger {
+    Severity level;
+    ~Logger() noexcept(false) {
+        if (level == FATAL) throw FatalBoot();
+        if (level == ERROR) ++errors;
+    }
+
+    template <class T>
+    Logger& operator<<(const T&) { return *this; }
+};
+#define LOG(level) Logger{level}
+#define PLOG(level) Logger{level}
+
+static int mockAccess(const char* path, int mode) {
+    assert(strcmp(path, "/sys/fs/selinux/enforce") == 0 && mode == F_OK);
+    ++probes;
+    errno = probe_error;
+    return probe_result;
+}
+
+static int mockOpen(const char* path, int flags) {
+    assert(!strcmp(path, "/sys/power/state") || !strcmp(path, "/sys/power/wakeup_count"));
+    assert((flags & O_ACCMODE) == O_RDWR);
+    ++control_opens;
+    if (power_open_fails) {
+        errno = EACCES;
+        return -1;
+    }
+    return 17;
+}
+
+static bool Socketpair(int type, unique_fd* left, unique_fd* right) {
+    assert(type == SOCK_STREAM && left && right && left != right);
+    ++pairs;
+    if (socket_fails) return false;
+    left->reset(18);
+    right->reset(19);
+    return true;
+}
+#define access mockAccess
+#define open mockOpen
+static constexpr char kSysPowerWakeupCount[] = "/sys/power/wakeup_count";
+static constexpr char kSysPowerState[] = "/sys/power/state";
+
+@STARTUP@
+    if (disableHostSuspend) {
+        assert(wakeupCountFd == 18 && stateFd == 19);
+    }
+    return disableHostSuspend;
+}
+
+int main() {
+    int cases = 0;
+    const char* values[] = {nullptr, "", "0", "00", "1", "1z"};
+    const int results[] = {ENOENT, EACCES, ENOTDIR, EIO, 0};
+    for (const char* value : values) {
+        const bool explicit_container = value && strcmp(value, "1") == 0;
+        if (value) assert(setenv("ROYD_CONTAINER", value, 1) == 0);
+        else assert(unsetenv("ROYD_CONTAINER") == 0);
+        for (const int error : results) {
+            const bool gate = explicit_container && error == ENOENT;
+            for (const bool open_failure : {false, true}) {
+                for (const bool socket_failure : {false, true}) {
+                    probe_result = error == 0 ? 0 : -1;
+                    probe_error = error == 0 ? ENOENT : error;
+                    probes = control_opens = pairs = errors = 0;
+                    power_open_fails = open_failure;
+                    socket_fails = socket_failure;
+                    bool failed = false;
+                    try {
+                        assert(initialiseSystemSuspend() == gate);
+                    } catch (FatalBoot&) {
+                        failed = true;
+                    }
+                    assert(failed == (gate && socket_failure));
+                    assert(probes == explicit_container);
+                    assert(control_opens == (gate ? 0 : 2));
+                    assert(pairs == (gate || open_failure));
+                    assert(errors == (!gate && open_failure ? 2 : 0));
+                    ++cases;
+                }
+            }
+        }
+    }
+    printf("SystemSuspend startup passed %d mocked gate and descriptor cases\n", cases);
+}
