@@ -49,7 +49,7 @@
 .PHONY: android15-installer-frp-container-test
 .PHONY: android15-oci-network-container-test
 .PHONY: android15-host-clock-container-test
-.PHONY: android15-watchdog-container-test
+.PHONY: android15-watchdog-container-test android16-watchdog-container-test
 .PHONY: android15-anr-timer-container-test
 .PHONY: android15-property-peer-context-container-test
 .PHONY: android15-tcp-diag-container-test
@@ -716,6 +716,9 @@ android15-host-clock-container-test:
 
 android15-watchdog-container-test:
 	./android/scripts/android15-watchdog-container-test.sh
+
+android16-watchdog-container-test:
+	./android/scripts/android16-watchdog-container-test.sh
 
 android15-anr-timer-container-test:
 	./android/scripts/android15-anr-timer-container-test.sh

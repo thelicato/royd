@@ -2,14 +2,19 @@
 from pathlib import Path
 import os,shutil,subprocess,sys
 
-root,temporary=map(Path,sys.argv[1:]);temporary.mkdir(parents=True)
+root,temporary=map(Path,sys.argv[1:3]);temporary.mkdir(parents=True)
+version=sys.argv[3] if len(sys.argv)>3 else '15'
 relative=Path('frameworks/base/services/core/java/com/android/server/Watchdog.java')
 source=temporary/relative;source.parent.mkdir(parents=True)
 source.write_bytes((root/'android/tests/fixtures/android15/Watchdog.java').read_bytes())
-for name in ('0073-framework-keep-watchdog-diagnostics-container-local.patch',
-             '0091-framework-report-watchdog-checker-times.patch'):
+patches={
+    '15': ('android-15.0.0_r36/0073-framework-keep-watchdog-diagnostics-container-local.patch',
+           'android-15.0.0_r36/0091-framework-report-watchdog-checker-times.patch'),
+    '16': ('android-16.0.0_r4/0005-framework-keep-watchdog-diagnostics-container-local.patch',),
+}
+for name in patches[version]:
     subprocess.run(['patch','--fuzz=0','-s','-p1','-d',str(temporary)],
-        input=(root/'android/patches/android-15.0.0_r36'/name).read_text(),text=True,check=True)
+        input=(root/'android/patches'/name).read_text(),text=True,check=True)
 
 
 def block(text,signature):
@@ -20,11 +25,15 @@ def block(text,signature):
     raise AssertionError(signature)
 
 
+def without_reporting(run):
+    return run.replace('                        logRoydPreWatchdog(subject);\n','').replace(
+        '                        logRoydPreWatchdogCheckerTimes(blockedCheckers);\n','')
+
+
 patched=source.read_text();signature='private static void logRoydPreWatchdogCheckerTimes('
 stock_run=block((root/'android/tests/fixtures/android15/Watchdog.java').read_text(),'private void run()')
 reported_run=block(patched,'private void run()')
-assert reported_run.replace('                        logRoydPreWatchdog(subject);\n','').replace(
-    '                        logRoydPreWatchdogCheckerTimes(blockedCheckers);\n','')==stock_run
+assert without_reporting(reported_run)==stock_run
 helper=block(patched,signature);old=block(patched,'private static void logRoydPreWatchdog(String subject)')
 checker_signature='public static class HandlerChecker implements Runnable'
 checker=block((root/'android/tests/fixtures/android15/WatchdogHandlerChecker.java').read_text(),checker_signature)
@@ -37,10 +46,18 @@ ordering=['blockedCheckers = getCheckersWithStateLocked(WAITED_UNTIL_PRE_WATCHDO
     'logRoydPreWatchdogCheckerTimes(blockedCheckers);','pids = new ArrayList<>(mInterestingJavaPids);',
     'doWaitedPreDump = true;']
 assert [patched.index(s) for s in ordering]==sorted(patched.index(s) for s in ordering)
-if os.environ.get('ROYD_ANDROID15_WATCHDOG_SOURCE'):
-    actual=(Path(os.environ['ROYD_ANDROID15_WATCHDOG_SOURCE'])/relative).read_text()
+source_root=os.environ.get(f'ROYD_ANDROID{version}_WATCHDOG_SOURCE')
+if source_root:
+    actual=(Path(source_root)/relative).read_text()
     assert block(actual,signature)==helper
-    assert block(actual,'private void run()')==reported_run
+    actual_run=block(actual,'private void run()')
+    if version=='16':
+        project=Path(source_root)/'frameworks/base'
+        stock=subprocess.check_output(['git','-C',str(project),'show',
+            f'HEAD:{relative.relative_to("frameworks/base")}'],text=True)
+        assert without_reporting(actual_run)==block(stock,'private void run()')
+    else:
+        assert actual_run==reported_run
     assert block(actual,checker_signature)==checker
     assert [actual.index(s) for s in ordering]==sorted(actual.index(s) for s in ordering)
 
@@ -137,4 +154,4 @@ if not (javac and runner):
     sys.exit(0)
 subprocess.run([javac,'-d',str(temporary),str(program)],check=True)
 subprocess.run([runner,'-cp',str(temporary),'WatchdogTimingContract'],check=True,timeout=20)
-print('Android 15 pre-watchdog checker timing contracts passed')
+print(f'Android {version} pre-watchdog checker timing contracts passed')

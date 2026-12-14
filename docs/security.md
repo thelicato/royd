@@ -28,6 +28,8 @@ Android 16's [SystemSuspend service](../android/patches/android-16.0.0_r4/0003-s
 
 The [Android 16 init SysRq guard](../android/patches/android-16.0.0_r4/0004-init-keep-direct-sysrq-off-the-shared-host.patch) also covers direct accesses from boot and reboot monitors, shutdown and fatal-signal handling. Init records the container marker before installing signal handlers and checks the SELinux enforcement path at each SysRq request.
 
+Android 16's [framework watchdog](../android/patches/android-16.0.0_r4/0005-framework-keep-watchdog-diagnostics-container-local.patch) skips SysRq requests for diagnostics and crash-loop recovery under the same gate. Process dumps, DropBox reporting, deadlines and process termination retain the platform behaviour. The pre-watchdog report records each blocked checker's start, sampled uptime and deadline.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

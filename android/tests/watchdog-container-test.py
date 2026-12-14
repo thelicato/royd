@@ -5,8 +5,13 @@ import re
 import subprocess
 import sys
 
-root, temporary = map(Path, sys.argv[1:])
-patch = root/'android/patches/android-15.0.0_r36/0073-framework-keep-watchdog-diagnostics-container-local.patch'
+root, temporary = map(Path, sys.argv[1:3])
+version = sys.argv[3] if len(sys.argv) > 3 else '15'
+patches = {
+    '15': 'android-15.0.0_r36/0073-framework-keep-watchdog-diagnostics-container-local.patch',
+    '16': 'android-16.0.0_r4/0005-framework-keep-watchdog-diagnostics-container-local.patch',
+}
+patch = root/'android/patches'/patches[version]
 text = patch.read_text()
 assert text.count('diff --git ') == 1 and not re.search(r'^-[^-]', text, re.M)
 added = '\n'.join(line[1:] for line in text.splitlines() if line.startswith('+') and not line.startswith('+++'))
@@ -40,8 +45,9 @@ ordering = ['blockedCheckers = getCheckersWithStateLocked(WAITED_UNTIL_PRE_WATCH
             'subject = describeCheckersLocked(blockedCheckers);', 'logRoydPreWatchdog(subject);',
             'pids = new ArrayList<>(mInterestingJavaPids);', 'doWaitedPreDump = true;']
 assert [patched.index(s) for s in ordering] == sorted(patched.index(s) for s in ordering)
-if os.environ.get('ROYD_ANDROID15_WATCHDOG_SOURCE'):
-    actual = (Path(os.environ['ROYD_ANDROID15_WATCHDOG_SOURCE'])/relative).read_text()
+source_root = os.environ.get(f'ROYD_ANDROID{version}_WATCHDOG_SOURCE')
+if source_root:
+    actual = (Path(source_root)/relative).read_text()
     for signature in signatures: assert method(actual, signature) == method(patched, signature)
     assert 'private static final boolean sRoydLocalDiagnostics = detectRoydLocalDiagnostics();' in actual
     assert [actual.index(s) for s in ordering] == sorted(actual.index(s) for s in ordering)
@@ -141,4 +147,4 @@ class WatchdogContract {
     subprocess.run([str(Path(java_home)/'bin/java'), '-cp', str(temporary), 'WatchdogContract'], check=True, timeout=30)
 else:
     print('Java execution not run: set ROYD_TEST_JAVA_HOME')
-print('Android 15 container Watchdog diagnostic contract passed; no real SysRq requests issued')
+print(f'Android {version} container Watchdog diagnostic contract passed; no real SysRq requests issued')
