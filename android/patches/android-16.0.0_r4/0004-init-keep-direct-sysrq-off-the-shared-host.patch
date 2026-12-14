@@ -1,0 +1,171 @@
+diff --git a/system/core/init/first_stage_main.cpp b/system/core/init/first_stage_main.cpp
+--- a/system/core/init/first_stage_main.cpp
++++ b/system/core/init/first_stage_main.cpp
+@@ -15,7 +15,9 @@
+  */
+
+ #include "first_stage_init.h"
++#include "reboot_utils.h"
+
+ int main(int argc, char** argv) {
++    android::init::InitSysrqPolicy();
+     return android::init::FirstStageMain(argc, argv);
+ }
+diff --git a/system/core/init/init.cpp b/system/core/init/init.cpp
+--- a/system/core/init/init.cpp
++++ b/system/core/init/init.cpp
+@@ -1036,7 +1036,7 @@
+         std::this_thread::sleep_for(200ms);
+
+         // trigger a kernel panic
+-        WriteStringToFile("c", PROC_SYSRQ);
++        WriteInitSysrq("c");
+     }
+ }
+
+diff --git a/system/core/init/main.cpp b/system/core/init/main.cpp
+--- a/system/core/init/main.cpp
++++ b/system/core/init/main.cpp
+@@ -17,6 +17,7 @@
+ #include "builtins.h"
+ #include "first_stage_init.h"
+ #include "init.h"
++#include "reboot_utils.h"
+ #include "selinux.h"
+ #include "subcontext.h"
+ #include "ueventd.h"
+@@ -51,6 +52,7 @@
+ using namespace android::init;
+
+ int main(int argc, char** argv) {
++    InitSysrqPolicy();
+ #if __has_feature(address_sanitizer)
+     __asan_set_error_report_callback(AsanReportCallback);
+ #elif __has_feature(hwaddress_sanitizer)
+diff --git a/system/core/init/reboot.cpp b/system/core/init/reboot.cpp
+--- a/system/core/init/reboot.cpp
++++ b/system/core/init/reboot.cpp
+@@ -264,8 +264,8 @@
+     }
+     DumpPartitions();
+     // dump current CPU stack traces and uninterruptible tasks
+-    WriteStringToFile("l", PROC_SYSRQ);
+-    WriteStringToFile("w", PROC_SYSRQ);
++    WriteInitSysrq("l");
++    WriteInitSysrq("w");
+ }
+
+ /** Attempts to unmount partitions
+@@ -350,7 +350,7 @@
+     // To know what are die-hard processes.
+     DumpRemainingProcesses();
+     // SIGKILL on force == true. SIGTERM if not.
+-    WriteStringToFile(force ? "i" : "e", PROC_SYSRQ);
++    WriteInitSysrq(force ? "i" : "e");
+ }
+
+ static UmountStat UmountPartitions(std::chrono::milliseconds timeout, bool ota_update_in_progress) {
+@@ -439,9 +439,9 @@
+         LOG(WARNING) << "Reboot monitor still running, forced reboot in "
+                      << ((num_steps - i - 1) * sleep_amount.count()) << " ms";
+         if (i == num_steps - 2) {
+-            WriteStringToFile("u", PROC_SYSRQ);
++            WriteInitSysrq("u");
+         } else {
+-            WriteStringToFile("s", PROC_SYSRQ);
++            WriteInitSysrq("s");
+         }
+     }
+     std::this_thread::sleep_for(sleep_amount);
+@@ -459,12 +459,12 @@
+                                 nullptr);
+         }
+         LOG(INFO) << "Show stack for all active CPU:";
+-        WriteStringToFile("l", PROC_SYSRQ);
++        WriteInitSysrq("l");
+
+         LOG(INFO) << "Show tasks that are in disk sleep(uninterruptable sleep), which are "
+                      "like "
+                      "blocked in mutex or hardware register access:";
+-        WriteStringToFile("w", PROC_SYSRQ);
++        WriteInitSysrq("w");
+     }
+
+     if (cmd == ANDROID_RB_POWEROFF || cmd == ANDROID_RB_THERMOFF) {
+@@ -473,7 +473,7 @@
+     }
+
+     LOG(ERROR) << "Trigger crash at last!";
+-    WriteStringToFile("c", PROC_SYSRQ);
++    WriteInitSysrq("c");
+ }
+
+ // Create reboot/shutdown monitor thread
+diff --git a/system/core/init/reboot_utils.cpp b/system/core/init/reboot_utils.cpp
+--- a/system/core/init/reboot_utils.cpp
++++ b/system/core/init/reboot_utils.cpp
+@@ -19,6 +19,10 @@
+ #include <sys/syscall.h>
+ #include <unistd.h>
+
++#include <cerrno>
++#include <csignal>
++#include <cstdlib>
++#include <cstring>
+ #include <optional>
+ #include <string>
+
+@@ -40,6 +44,25 @@
+ [[clang::no_destroy]] static std::string init_fatal_reboot_target = "bootloader";
+ static bool init_fatal_panic = false;
+
++// Set before dispatching to an init stage. The fatal signal path can read it
++// without consulting the process environment.
++static volatile std::sig_atomic_t royd_container = 0;
++
++void InitSysrqPolicy() {
++    const char* container = std::getenv("ROYD_CONTAINER");
++    royd_container = container != nullptr && std::strcmp(container, "1") == 0;
++}
++
++void WriteInitSysrq(const char* command) {
++    if (royd_container) {
++        const int saved_errno = errno;
++        const bool skip = access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT;
++        errno = saved_errno;
++        if (skip) return;
++    }
++    android::base::WriteStringToFile(command, "/proc/sysrq-trigger");
++}
++
+ // this needs to read the /proc/* files directly because it is called before
+ // ro.boot.* properties are initialized
+ void SetFatalRebootTarget(const std::optional<std::string>& reboot_target) {
+@@ -163,7 +186,7 @@
+     }
+     if (init_fatal_panic) {
+         LOG(ERROR) << __FUNCTION__ << ": Trigger crash";
+-        android::base::WriteStringToFile("c", PROC_SYSRQ);
++        WriteInitSysrq("c");
+         LOG(ERROR) << __FUNCTION__ << ": Sys-Rq failed to crash the system; fallback to exit().";
+         _exit(signal_number);
+     }
+diff --git a/system/core/init/reboot_utils.h b/system/core/init/reboot_utils.h
+--- a/system/core/init/reboot_utils.h
++++ b/system/core/init/reboot_utils.h
+@@ -19,11 +19,13 @@
+ #include <optional>
+ #include <string>
+
+-#define PROC_SYSRQ "/proc/sysrq-trigger"
+-
+ namespace android {
+ namespace init {
+
++// Initialises the container marker before init installs any fatal signal handlers.
++void InitSysrqPolicy();
++void WriteInitSysrq(const char* command);
++
+ void SetFatalRebootTarget(const std::optional<std::string>& reboot_target = std::nullopt);
+ // Determines whether the system is capable of rebooting. This is conservative,
+ // so if any of the attempts to determine this fail, it will still return true.

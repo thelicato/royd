@@ -26,6 +26,8 @@ Under the same gate, Android 16's [network BPF loader](../android/patches/androi
 
 Android 16's [SystemSuspend service](../android/patches/android-16.0.0_r4/0003-suspend-keep-host-power-controls-isolated.patch) uses a blocking socket pair and in-process wake locks under that gate. It keeps wake-lock accounting and Binder tokens and reports forced suspend as unavailable. Read-only suspend statistics retain the platform behaviour.
 
+The [Android 16 init SysRq guard](../android/patches/android-16.0.0_r4/0004-init-keep-direct-sysrq-off-the-shared-host.patch) also covers direct accesses from boot and reboot monitors, shutdown and fatal-signal handling. Init records the container marker before installing signal handlers and checks the SELinux enforcement path at each SysRq request.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:
