@@ -22,6 +22,8 @@ Android 15 init skips writes and ownership or mode changes to the shared kernel 
 
 The [Android 16 host-control patch](../android/patches/android-16.0.0_r4/0001-init-preserve-host-kernel-controls.patch) uses the same gate and also guards `dirty_writeback_centisecs`, which stock Android 16 init writes during its background writeback tuning action. The patch covers the three init operations. Android 16 still requires build and host qualification.
 
+Under the same gate, Android 16's [network BPF loader](../android/patches/android-16.0.0_r4/0002-netbpfload-respect-shared-kernel-bpf-state.patch) leaves the host's unprivileged BPF and JIT sysctls alone. It accepts successful lookups of existing kernel-wide BPF IDs and continues through its own program loading and pinning. Lookup failures still fail startup when the kernel returns an error other than the normal end of enumeration.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

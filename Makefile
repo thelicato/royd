@@ -5,7 +5,7 @@
 .PHONY: android15-debug-kernel-config-container-test
 .PHONY: android15-installd-app-data-container-test
 .PHONY: android15-logd-scheduling-container-test
-.PHONY: android15-netbpfload-container-test
+.PHONY: android15-netbpfload-container-test android16-netbpfload-container-test
 .PHONY: android15-memfd-container-test
 .PHONY: android15-netd-iptables-container-test
 .PHONY: android15-clat-bpf-container-test
@@ -527,6 +527,9 @@ android15-logd-scheduling-container-test:
 
 android15-netbpfload-container-test:
 	./android/scripts/android15-netbpfload-container-test.sh
+
+android16-netbpfload-container-test:
+	./android/scripts/android16-netbpfload-container-test.sh
 
 android15-memfd-container-test:
 	./android/scripts/android15-memfd-container-test.sh
