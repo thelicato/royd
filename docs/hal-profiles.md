@@ -4,7 +4,7 @@ royd separates Android image profiles from hardware-surface profiles. Image prof
 
 ## `graphical`
 
-`graphical` is the default HAL profile. It uses the [software graphics stack](graphics.md) selected for the pinned Android release. Android 15 uses the repository-owned AIDL allocator V2, stable-C mapper V5 and a composer3 service built against the current V4 source interface with frozen V3 release fallback. Other pinned configurations use the legacy `gralloc.royd` and `hwcomposer.default` family.
+`graphical` is the default HAL profile. It uses the [software graphics stack](graphics.md) selected for the pinned Android release. Android 15 and the Android 16 build configuration use the repository-owned AIDL allocator V2, stable-C mapper V5 and composer3 service.
 
 The imported OCI image defaults to a 540 x 960 display at 240 dpi and 30 fps. Runtime display arguments can still override those values.
 

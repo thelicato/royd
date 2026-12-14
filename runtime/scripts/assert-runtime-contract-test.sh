@@ -9,6 +9,11 @@ cat > "$tmp/docker" <<'MOCK'
 #!/bin/sh
 set -eu
 
+case "${MOCK_SDK:-}" in
+  35|36) aidl_graphics=1 ;;
+  *) aidl_graphics=0 ;;
+esac
+
 case "$1" in
   inspect)
     exit 0
@@ -127,23 +132,23 @@ case "$1" in
         vendor.royd.graphics.allocator)
           if [ "${MOCK_BAD_ALLOCATOR:-0}" = 1 ]; then
             value=wrong
-          elif [ "$MOCK_SDK" = 35 ]; then
+          elif [ "$aidl_graphics" = 1 ]; then
             value=aidl2-stablec5-memfd
           else
             value=gralloc0-memfd
           fi
           ;;
         ro.vendor.royd.graphics_allocator)
-          [ "$MOCK_SDK" = 35 ] && value=aidl2-stablec5-memfd || value=gralloc0-memfd
+          [ "$aidl_graphics" = 1 ] && value=aidl2-stablec5-memfd || value=gralloc0-memfd
           ;;
         ro.vendor.royd.graphics_mapper|vendor.royd.graphics.mapper)
-          [ "$MOCK_SDK" = 35 ] && value=stablec5-royd || value=
+          [ "$aidl_graphics" = 1 ] && value=stablec5-royd || value=
           ;;
         ro.vendor.royd.graphics_composer|vendor.royd.graphics.composer)
-          [ "$MOCK_SDK" = 35 ] && value=aidl4-client || value=
+          [ "$aidl_graphics" = 1 ] && value=aidl4-client || value=
           ;;
         ro.hardware.gralloc)
-          [ "$MOCK_SDK" = 35 ] && value= || value=royd
+          [ "$aidl_graphics" = 1 ] && value= || value=royd
           ;;
         ro.hardware.egl)
           case "$MOCK_SDK" in 35|36) value= ;; *) value=swiftshader ;; esac
@@ -155,7 +160,7 @@ case "$1" in
           case "$MOCK_SDK" in 35|36) value=${MOCK_VULKAN_HAL-pastel} ;; *) value= ;; esac
           ;;
         ro.hardware.hwcomposer)
-          [ "$MOCK_SDK" = 35 ] && value= || value=default
+          [ "$aidl_graphics" = 1 ] && value= || value=default
           ;;
         vendor.royd.host.memfd) value=available ;;
         vendor.royd.display.ready) value=1 ;;
@@ -641,7 +646,7 @@ case "$1" in
     if [ "${MOCK_INVALID_PRESENT_FENCE:-0}" = 1 ]; then
       printf '%s\n' 'Scheduler: trackPendingFrame: Invalid present fence'
     fi
-    if [ "$MOCK_SDK" = 35 ]; then
+    if [ "$aidl_graphics" = 1 ]; then
       printf '%s\n' '[royd] graphics: allocator aidl2-stablec5-memfd and mapper stablec5-royd ready'
     else
       printf '%s\n' '[royd] graphics: allocator gralloc0-memfd ready'

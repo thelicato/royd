@@ -15,15 +15,16 @@ Android 15 and the Android 16 build configuration select AOSP ANGLE over SwiftSh
 | 10 | `gralloc.royd` | HIDL 2.3 plus `hwcomposer.default` |
 | 11-14 | `gralloc.royd` | HIDL 2.4 plus `hwcomposer.default` |
 | 15 | AIDL allocator V2 plus `mapper.royd` stable-C V5 | repository-owned composer3 client composition, current V4 source interface with frozen V3 release fallback |
-| 16-17 | `gralloc.royd` | HIDL 2.4 plus `hwcomposer.default`, pending branch-specific migration research |
+| 16 | AIDL allocator V2 plus `mapper.royd` stable-C V5 | repository-owned composer3 client composition, frozen V4 |
+| 17 | `gralloc.royd` | HIDL 2.4 plus `hwcomposer.default` |
 
 This mapping is configuration, not a support claim. Clean AOSP builds and real boots are still required for every pinned release.
 
-## Android 15 client composition
+## Client composition
 
 For `android-15.0.0_r36`, AOSP `base_system.mk` already installs `libEGL_angle`, `libGLESv1_CM_angle`, and `libGLESv2_angle`. royd selects AOSP `angle_default.mk`, which sets `persist.graphics.egl=angle`, and also packages SwiftShader's Vulkan ICD as `vulkan.pastel` with `ro.hardware.vulkan=pastel`. This is the CPU-only software stack: ANGLE provides EGL/GLES and SwiftShader provides its Vulkan backend. royd does not invent an `angle_supported.mk` dependency or require `ro.hardware.egl=angle`.
 
-Android 15 uses repository-owned memfd-backed allocation and a composer3 service built against the current V4 source interface. Android 15 stable-AIDL release handling falls that interface back to the latest frozen V3 wire contract when unfrozen AIDL is disabled. The composer exposes one fixed internal display, advertises no virtual displays or hardware overlay capability, and requests `Composition::CLIENT` for layers it cannot compose. SurfaceFlinger and RenderEngine therefore remain responsible for the actual software composition.
+Android 15 and the Android 16 build configuration use repository-owned memfd-backed allocation and a composer3 service built against the V4 source interface. Android 15 falls back to the frozen V3 wire contract when unfrozen AIDL is disabled. Android 16 uses frozen V4 and declares the graphics services at framework compatibility level 202504. The composer exposes one fixed internal display and requests `Composition::CLIENT`. SurfaceFlinger and RenderEngine perform software composition.
 
 Because this client-only display has no physical scan-out, it cannot provide a physical presentation timestamp. RenderEngine supplies an empty client-target acquire fence when its synchronous work is already complete. The composer therefore advertises `PRESENT_FENCE_IS_NOT_RELIABLE` and omits the present-fence result, which makes SurfaceFlinger disable presentation-latency tracking for this display. It never fabricates a fence from `eventfd`, and runtime qualification rejects invalid-present-fence diagnostics.
 
@@ -33,11 +34,11 @@ The service reports the configured virtual display dimensions and synthetic vsyn
 
 For Android versions still on `gralloc.royd`, allocations are anonymous `memfd` objects and the framebuffer device reports the virtual display dimensions supplied through the royd boot properties. The framebuffer `post` operation remains a no-op.
 
-The legacy allocator keeps locked mappings alive until process teardown because the gralloc0 unlock API does not carry the mapped address. Android 15 instead uses the stable-C mapper path, which owns its mapping and metadata contracts explicitly.
+The legacy allocator keeps locked mappings alive until process teardown because the gralloc0 unlock API does not carry the mapped address. The stable-C mapper used by Android 15 and 16 manages its mappings and metadata explicitly.
 
 ## Runtime identity
 
-The Android image records the selected graphics family through `ro.vendor.royd.graphics_*` properties. A legacy software image also uses `ro.hardware.gralloc=royd` and `ro.hardware.hwcomposer=default`; Android 15 does not set those legacy hardware-module selectors for its modern allocator/composer pair.
+The Android image records the selected graphics family through `ro.vendor.royd.graphics_*` properties. The legacy software stack uses `ro.hardware.gralloc=royd` and `ro.hardware.hwcomposer=default`.
 
 Use:
 

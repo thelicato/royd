@@ -130,4 +130,25 @@ ROYD_ANDROID_VERSION=14 "$script_dir/install-royd.sh" "$work" standard >/dev/nul
 ! grep -Fq 'dalvik-heap.mk' "$work/device/royd/container_version.mk" || \
   fail 'Android 14 unexpectedly selected Android 15 Dalvik heap policy'
 
+ROYD_ANDROID_VERSION=16 "$script_dir/install-royd.sh" "$work" standard >/dev/null
+manifest_rel=vintf/manifest-16.xml
+cmp "$android_dir/royd/device/royd/$manifest_rel" "$work/device/royd/$manifest_rel"
+grep -Fxq "DEVICE_MANIFEST_FILE := device/royd/$manifest_rel" "$work/device/royd/BoardConfigVersion.mk"
+python3 - "$work/device/royd/$manifest_rel" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+root = ET.parse(sys.argv[1]).getroot()
+assert root.tag == "manifest" and root.get("type") == "device"
+assert root.get("target-level") == "202504"
+assert [
+    (hal.get("format"), hal.findtext("name"), hal.findtext("version"), hal.findtext("fqname"))
+    for hal in root
+] == [
+    ("aidl", "android.hardware.graphics.allocator", "2", "IAllocator/default"),
+    ("native", "mapper", None, "@5.0/royd"),
+    ("aidl", "android.hardware.graphics.composer3", "4", "IComposer/default"),
+]
+PY
+
 printf '%s\n' 'Android VINTF foundation contract test passed'

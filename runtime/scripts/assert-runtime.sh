@@ -64,13 +64,14 @@ graphics_composer=
 vulkan_hal=
 egl_selector=
 case "$graphics_backend:$sdk" in
-  software:35)
+  software:35|software:36)
     graphics_mode=software
     graphics_allocator=aidl2-stablec5-memfd
     graphics_mapper=stablec5-royd
     graphics_composer=aidl4-client
     gralloc_hal=
     egl_hal=
+    [ "$sdk" != 36 ] || egl_selector=angle
     vulkan_hal=pastel
     hwcomposer_hal=
     allocator_readiness="[royd] graphics: allocator $graphics_allocator and mapper $graphics_mapper ready"
@@ -80,11 +81,6 @@ case "$graphics_backend:$sdk" in
     graphics_allocator=gralloc0-memfd
     gralloc_hal=royd
     egl_hal=swiftshader
-    if [ "$sdk" = 36 ]; then
-      egl_hal=
-      egl_selector=angle
-      vulkan_hal=pastel
-    fi
     hwcomposer_hal=default
     allocator_readiness="[royd] graphics: allocator $graphics_allocator ready"
     ;;
@@ -94,8 +90,6 @@ case "$graphics_backend:$sdk" in
     gralloc_hal=minigbm
     egl_hal=mesa
     hwcomposer_hal=default
-    [ "$sdk" = 35 ] && hwcomposer_hal=
-    [ "$sdk" = 35 ] && graphics_composer=aidl4-client
     allocator_readiness="[royd] graphics: allocator $graphics_allocator ready"
     ;;
   host-gpu-intel:*)
@@ -104,13 +98,17 @@ case "$graphics_backend:$sdk" in
     gralloc_hal=minigbm_intel
     egl_hal=mesa
     hwcomposer_hal=default
-    [ "$sdk" = 35 ] && hwcomposer_hal=
-    [ "$sdk" = 35 ] && graphics_composer=aidl4-client
     allocator_readiness="[royd] graphics: allocator $graphics_allocator ready"
     ;;
   *)
     printf 'error: unsupported graphics backend: %s\n' "$graphics_backend" >&2
     exit 1
+    ;;
+esac
+case "$graphics_mode:$sdk" in
+  host-gpu:35|host-gpu:36)
+    hwcomposer_hal=
+    graphics_composer=aidl4-client
     ;;
 esac
 

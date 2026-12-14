@@ -49,7 +49,7 @@ No host-side Binder device naming convention is part of the royd contract.
 
 ## Graphics baseline
 
-The software graphics path uses SwiftShader. Android 15 and the Android 16 build configuration use ANGLE for EGL/GLES over SwiftShader Vulkan. Android 15 selects the repository-owned AIDL allocator V2, stable-C mapper V5 and a composer3 client-composition service built against the current V4 source interface with frozen V3 release fallback. Other pinned versions retain the legacy `gralloc.royd` and `hwcomposer.default` family until their branch contracts are migrated separately.
+Android 15 and the Android 16 build configuration use ANGLE for EGL/GLES over SwiftShader Vulkan, with the repository-owned AIDL allocator V2, stable-C mapper V5 and composer3 client composition. The other pinned versions use the legacy `gralloc.royd` and `hwcomposer.default` family. See [graphics](graphics.md) for the version-specific interfaces.
 
 The software path does not require `/dev/dri`. The runtime records the selected backend and the version-selected allocator/composer identities through `vendor.royd.graphics.*` properties.
 

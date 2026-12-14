@@ -31,9 +31,8 @@ for version in 11 12 13 14; do
   check_version "$version" 2.4 gralloc0-memfd ''
 done
 check_version 15 aidl4-client aidl2-stablec5-memfd stablec5-royd
-for version in 16 17; do
-  check_version "$version" 2.4 gralloc0-memfd ''
-done
+check_version 16 aidl4-client aidl2-stablec5-memfd stablec5-royd
+check_version 17 2.4 gralloc0-memfd ''
 
 legacy_bp="$android_dir/royd/vendor/royd/Android.bp"
 legacy_gralloc="$android_dir/royd/vendor/royd/gralloc/gralloc_royd.cpp"
@@ -172,7 +171,11 @@ grep -Fq 'PRODUCT_PACKAGES += android.hardware.graphics.composer@2.4-service' "$
 ROYD_ANDROID_VERSION=16 "$script_dir/install-royd.sh" "$work" standard >/dev/null
 grep -Fxq 'ROYD_SOFTWARE_EGL := angle' "$work/vendor/royd/graphics_backend.mk"
 grep -Fxq 'ROYD_SOFTWARE_EGL := angle' "$work/vendor/royd/version.mk"
-grep -Fxq 'ROYD_GRAPHICS_ALLOCATOR := gralloc0-memfd' "$work/vendor/royd/graphics_backend.mk"
-grep -Fxq 'ROYD_GRAPHICS_COMPOSER := 2.4' "$work/vendor/royd/graphics_backend.mk"
+grep -Fxq 'ROYD_GRAPHICS_ALLOCATOR := aidl2-stablec5-memfd' "$work/vendor/royd/graphics_backend.mk"
+grep -Fxq 'ROYD_GRAPHICS_COMPOSER := aidl4-client' "$work/vendor/royd/graphics_backend.mk"
+grep -Fxq 'ROYD_GRAPHICS_MAPPER := stablec5-royd' "$work/vendor/royd/version.mk"
+! grep -Fq 'android.hardware.graphics.composer@' "$work/vendor/royd/version.mk" || fail 'Android 16 selects a HIDL composer'
+test -f "$work/vendor/royd/graphics_allocator/mapper/Mapper.cpp"
+test -f "$work/vendor/royd/graphics_composer/composer/Composer.cpp"
 
 printf '%s\n' 'Android graphics contract test passed'
