@@ -82,6 +82,7 @@ run ./android/scripts/init-host-controls-test.sh 16
 run ./android/scripts/android16-init-sysrq-container-test.sh
 run ./android/scripts/android16-init-tracing-isolation-test.sh
 run ./android/scripts/android16-init-service-labels-test.sh
+run ./android/scripts/android16-ueventd-coldboot-test.sh
 run ./android/scripts/android15-framework-readiness-container-test.sh
 run ./android/scripts/android15-settings-hardware-container-test.sh
 run ./android/scripts/android15-settings-emergency-test.sh

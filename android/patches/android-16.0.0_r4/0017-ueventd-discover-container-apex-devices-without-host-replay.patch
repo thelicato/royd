@@ -1,0 +1,210 @@
+diff --git a/system/core/init/ueventd.cpp b/system/core/init/ueventd.cpp
+--- a/system/core/init/ueventd.cpp
++++ b/system/core/init/ueventd.cpp
+@@ -25,14 +25,18 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/stat.h>
++#include <sys/sysmacros.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+
+ #include <thread>
+
+ #include <android-base/chrono_utils.h>
++#include <android-base/file.h>
+ #include <android-base/logging.h>
++#include <android-base/parseint.h>
+ #include <android-base/properties.h>
++#include <android-base/strings.h>
+ #include <fstab/fstab.h>
+
+ #include "coldboot.h"
+@@ -196,6 +200,127 @@
+     });
+ }
+
++static bool IsNumberedRoydDevice(std::string_view name, std::string_view prefix) {
++    if (!name.starts_with(prefix)) return false;
++    name.remove_prefix(prefix.size());
++    return !name.empty() && name.find_first_not_of("0123456789") == std::string_view::npos;
++}
++
++static bool IsRoydApexBlockEvent(const Uevent& event) {
++    constexpr std::string_view prefix = "/devices/virtual/block/";
++    if (event.subsystem != "block" || !std::string_view(event.path).starts_with(prefix) ||
++        event.major < 0 || event.minor < 0) {
++        return false;
++    }
++    const std::string_view name = std::string_view(event.path).substr(prefix.size());
++    return (IsNumberedRoydDevice(name, "loop") || IsNumberedRoydDevice(name, "dm-")) &&
++           (event.action == "add" || event.action == "change" || event.action == "remove");
++}
++
++static bool ReadRoydDeviceNumber(const std::string& path, int* device_major, int* device_minor) {
++    std::string contents;
++    if (!android::base::ReadFileToString(path, &contents)) return false;
++    const auto parts = android::base::Split(android::base::Trim(contents), ":");
++    if (parts.size() != 2 || !android::base::ParseInt(parts[0], device_major, 1) ||
++        !android::base::ParseInt(parts[1], device_minor, 0) ||
++        static_cast<int>(major(makedev(*device_major, *device_minor))) != *device_major ||
++        static_cast<int>(minor(makedev(*device_major, *device_minor))) != *device_minor) {
++        errno = EINVAL;
++        return false;
++    }
++    return true;
++}
++
++static bool PrepareRoydDevice(DeviceHandler& handler, const char* subsystem,
++                              const std::string& name, const std::string& entry,
++                              const std::string& node, bool optional = false) {
++    Uevent event{};
++    if (!ReadRoydDeviceNumber(entry + "/dev", &event.major, &event.minor)) {
++        if (optional && errno == ENOENT) return true;
++        PLOG(ERROR) << "Failed to read container device identity from " << entry;
++        return false;
++    }
++    event.action = "add";
++    event.path = std::string(subsystem == std::string_view("block") ? "/devices/virtual/block/"
++                                                                 : "/devices/virtual/misc/") + name;
++    event.subsystem = subsystem;
++    event.device_name = name;
++    handler.HandleUevent(event);
++    struct stat status;
++    const bool block = event.subsystem == "block";
++    if (lstat(node.c_str(), &status) != 0 ||
++        !(block ? S_ISBLK(status.st_mode) : S_ISCHR(status.st_mode)) ||
++        status.st_rdev != makedev(event.major, event.minor)) {
++        LOG(ERROR) << "Container device node unavailable or mismatched: " << node;
++        return false;
++    }
++    return true;
++}
++
++static int RunRoydUeventd(UeventdConfiguration configuration) {
++    UeventListener listener(configuration.uevent_socket_rcvbuf_size);
++    // Keep sysfs permissions, firmware loading and modalias handling on the host.
++    DeviceHandler handler(std::move(configuration.dev_permissions), {}, {}, {}, {}, "", true);
++    for (const char* name : {"device-mapper", "loop-control", "fuse"}) {
++        if (!PrepareRoydDevice(handler, "misc", name, std::string("/sys/class/misc/") + name,
++                               std::string("/dev/") + name, std::string_view(name) == "fuse")) {
++            return EXIT_FAILURE;
++        }
++    }
++
++    auto block = std::unique_ptr<DIR, decltype(&closedir)>(opendir("/sys/class/block"), closedir);
++    if (!block) {
++        PLOG(ERROR) << "Cannot enumerate preallocated loop devices";
++        return EXIT_FAILURE;
++    }
++    while (true) {
++        errno = 0;
++        auto* entry = readdir(block.get());
++        if (!entry) {
++            if (errno != 0) {
++                PLOG(ERROR) << "Failed enumerating preallocated loop devices";
++                return EXIT_FAILURE;
++            }
++            break;
++        }
++        const std::string name = entry->d_name;
++        if (IsNumberedRoydDevice(name, "loop") &&
++            !PrepareRoydDevice(handler, "block", name, "/sys/class/block/" + name,
++                               "/dev/block/" + name, true)) {
++            return EXIT_FAILURE;
++        }
++    }
++
++    block.reset();
++    if (!android::base::GetBoolProperty(kColdBootDoneProp, false) &&
++        !android::base::SetProperty(kColdBootDoneProp, "true")) {
++        LOG(ERROR) << "Failed to publish royd device coldboot completion";
++        return EXIT_FAILURE;
++    }
++    LOG(INFO) << "ROYD: container APEX device coldboot used read-only discovery";
++
++    listener.Poll([&handler](const Uevent& event) {
++        if (!IsRoydApexBlockEvent(event)) return ListenerAction::kContinue;
++        if (event.action == "remove") {
++            handler.HandleUevent(event);
++            return ListenerAction::kContinue;
++        }
++        const auto name = event.path.substr(event.path.rfind('/') + 1);
++        int device_major, device_minor;
++        if (ReadRoydDeviceNumber("/sys/class/block/" + name + "/dev", &device_major, &device_minor) &&
++            event.major == device_major && event.minor == device_minor) {
++            Uevent current = event;
++            // Device-mapper exposes its readiness links on add or change.
++            current.action = "add";
++            current.device_name = name;
++            handler.HandleUevent(current);
++        }
++        return ListenerAction::kContinue;
++    });
++    LOG(ERROR) << "Container uevent listener exited unexpectedly";
++    return EXIT_FAILURE;
++}
++
+ int ueventd_main(int argc, char** argv) {
+     /*
+      * init sets the umask to 077 for forked processes. We need to
+@@ -207,6 +331,10 @@
+     android::base::InitLogging(argv, &android::base::KernelLogger);
+
+     LOG(INFO) << "ueventd started!";
++
++    if (IsRoydSelinuxUnavailable()) {
++        return RunRoydUeventd(GetConfiguration());
++    }
+
+     SelinuxSetupKernelLogging();
+     SelabelInitialize();
+diff --git a/system/core/init/devices.cpp b/system/core/init/devices.cpp
+--- a/system/core/init/devices.cpp
++++ b/system/core/init/devices.cpp
+@@ -401,6 +401,24 @@
+     auto [mode, uid, gid] = GetDevicePermissions(path, links);
+     mode |= (block ? S_IFBLK : S_IFCHR);
+
++    if (IsRoydSelinuxUnavailable()) {
++        const dev_t dev = makedev(major, minor);
++        if (mknod(path.c_str(), mode, dev) == 0) {
++            if (lchown(path.c_str(), uid, gid) != 0) {
++                PLOG(ERROR) << "Cannot set ownership of new container device " << path;
++            }
++        } else if (errno == EEXIST) {
++            struct stat status;
++            if (lstat(path.c_str(), &status) != 0 ||
++                (status.st_mode & S_IFMT) != (mode & S_IFMT) || status.st_rdev != dev) {
++                LOG(ERROR) << "Existing container device has an unexpected identity: " << path;
++            }
++        } else {
++            PLOG(ERROR) << "Cannot create container device " << path;
++        }
++        return;
++    }
++
+     std::string secontext;
+     if (!SelabelLookupFileContextBestMatch(path, links, mode, &secontext)) {
+         PLOG(ERROR) << "Device '" << path << "' not created; cannot find SELinux label";
+@@ -765,7 +783,19 @@
+         devpath = "/dev/block/" + Basename(uevent.path);
+
+         if (StartsWith(uevent.path, "/devices")) {
+-            links = GetBlockDeviceSymlinks(uevent);
++            if (IsRoydSelinuxUnavailable()) {
++                std::string uuid;
++                if (uevent.action != "remove" && StartsWith(uevent.path, "/devices/virtual/block/dm-") &&
++                    ReadFileToString("/sys" + uevent.path + "/dm/uuid", &uuid)) {
++                    uuid = android::base::Trim(uuid);
++                    if (!uuid.empty() && uuid != "." && uuid != ".." &&
++                        uuid.find('/') == std::string::npos) {
++                        links.emplace_back("/dev/block/mapper/by-uuid/" + uuid);
++                    }
++                }
++            } else {
++                links = GetBlockDeviceSymlinks(uevent);
++            }
+         }
+     } else if (const auto subsystem =
+                    std::find(subsystems_.cbegin(), subsystems_.cend(), uevent.subsystem);
