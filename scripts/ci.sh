@@ -40,6 +40,7 @@ run ./android/scripts/android15-installd-app-data-container-test.sh
 run ./android/scripts/android15-logd-scheduling-container-test.sh
 run ./android/scripts/android15-netbpfload-container-test.sh
 run ./android/scripts/android16-netbpfload-container-test.sh
+run ./android/scripts/android16-netd-cgroup-container-test.sh
 run ./android/scripts/android15-memfd-container-test.sh
 run ./android/scripts/android15-mediaextractor-memfd-container-test.sh
 run ./android/scripts/android15-netd-iptables-container-test.sh

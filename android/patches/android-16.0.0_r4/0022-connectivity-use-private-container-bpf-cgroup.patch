@@ -1,0 +1,76 @@
+diff --git a/packages/modules/Connectivity/bpf/netd/BpfHandler.cpp b/packages/modules/Connectivity/bpf/netd/BpfHandler.cpp
+--- a/packages/modules/Connectivity/bpf/netd/BpfHandler.cpp
++++ b/packages/modules/Connectivity/bpf/netd/BpfHandler.cpp
+@@ -20,7 +20,13 @@
+
+ #include <linux/bpf.h>
+ #include <inttypes.h>
+-
++#include <errno.h>
++#include <stdlib.h>
++#include <unistd.h>
++
++#include <string>
++
++#include <android-base/file.h>
+ #include <android-base/unique_fd.h>
+ #include <bpf/WaitForProgsLoaded.h>
+ #include <log/log.h>
+@@ -75,6 +81,27 @@
+     return netdutils::status::ok;
+ }
+
++static bool isRoydContainerWithoutSelinux() {
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || strcmp(container, "1") != 0) return false;
++
++    const int saved_errno = errno;
++    const bool disabled = access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT;
++    errno = saved_errno;
++    return disabled;
++}
++
++static Status checkRoydBpfCgroup(const char* path) {
++    std::string domain;
++    std::string init_group;
++    if (strcmp(path, "/sys/fs/cgroup/royd") != 0 ||
++        !base::ReadFileToString("/sys/fs/cgroup/cgroup.type", &domain) || domain != "domain\n" ||
++        !base::ReadFileToString("/proc/1/cgroup", &init_group) || init_group != "0::/royd/init\n") {
++        return Status("ROYD: network BPF requires the private OCI cgroup-v2 domain");
++    }
++    return netdutils::status::ok;
++}
++
+ static Status initPrograms(const char* cg2_path) {
+     if (!cg2_path) return Status("cg2_path is NULL");
+
+@@ -91,8 +118,11 @@
+         return Status("U+ platform with kernel version < 4.14.0 is unsupported");
+     }
+
+-    // U mandates this mount point (though it should also be the case on T)
+-    if (isAtLeastU && !!strcmp(cg2_path, "/sys/fs/cgroup")) {
++    const bool royd = isRoydContainerWithoutSelinux();
++    if (royd) {
++        RETURN_IF_NOT_OK(checkRoydBpfCgroup(cg2_path));
++    } else if (isAtLeastU && !!strcmp(cg2_path, "/sys/fs/cgroup")) {
++        // U mandates this mount point (though it should also be the case on T).
+         return Status("U+ platform with cg2_path != /sys/fs/cgroup is unsupported");
+     }
+
+@@ -106,7 +136,8 @@
+         return Status("25Q2+ platform with kernel version < 5.4.0 is unsupported");
+     }
+
+-    unique_fd cg_fd(open(cg2_path, O_DIRECTORY | O_RDONLY | O_CLOEXEC));
++    const int open_flags = O_DIRECTORY | O_RDONLY | O_CLOEXEC;
++    unique_fd cg_fd(open(cg2_path, open_flags | (royd ? O_NOFOLLOW : 0)));
+     if (!cg_fd.ok()) return statusFromErrno(errno, "Opening cgroup dir failed");
+
+     RETURN_IF_NOT_OK(checkProgramAccessible(XT_BPF_ALLOWLIST_PROG_PATH));
+@@ -195,4 +226,5 @@
+     }
+
++    if (royd) ALOGI("ROYD: network BPF attached to delegated cgroup %s", cg2_path);
+     return netdutils::status::ok;
+ }
