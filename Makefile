@@ -13,7 +13,7 @@
 .PHONY: android15-init-stdio-container-test
 .PHONY: android15-oci-network-route-test
 .PHONY: android15-cgroup-v2-container-test
-.PHONY: android15-cgroup-delegation-container-test
+.PHONY: android15-cgroup-delegation-container-test android16-servicemanager-container-test
 .PHONY: runtime-cgroup-delegation-test
 .PHONY: android15-dropbox-boot-container-test
 .PHONY: android15-tether-stats-container-test
@@ -570,6 +570,9 @@ android15-cgroup-v2-container-test:
 
 android15-cgroup-delegation-container-test:
 	./android/scripts/android15-cgroup-delegation-container-test.sh
+
+android16-servicemanager-container-test:
+	./android/scripts/android16-servicemanager-container-test.sh
 
 runtime-cgroup-delegation-test:
 	./runtime/scripts/cgroup-delegation-test.sh

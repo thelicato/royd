@@ -1,0 +1,157 @@
+diff --git a/frameworks/native/cmds/servicemanager/Access.cpp b/frameworks/native/cmds/servicemanager/Access.cpp
+--- a/frameworks/native/cmds/servicemanager/Access.cpp
++++ b/frameworks/native/cmds/servicemanager/Access.cpp
+@@ -16,11 +16,17 @@
+
+ #include "Access.h"
+
++#include <cerrno>
++#include <cstdlib>
++#include <cstring>
++#include <unistd.h>
++
+ #include <android-base/logging.h>
+ #include <binder/IPCThreadState.h>
+ #include <log/log_safetynet.h>
+ #include <selinux/android.h>
+ #include <selinux/avc.h>
++#include <selinux/selinux.h>
+
+ #include <sstream>
+
+@@ -33,6 +39,13 @@
+ #endif
+
+ #ifdef __ANDROID__
++static bool IsRoydSelinuxUnavailable() {
++    const char* container = getenv("ROYD_CONTAINER");
++    return container != nullptr && strcmp(container, "1") == 0 &&
++           access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT &&
++           is_selinux_enabled() == 0;
++}
++
+ static std::string getPidcon(pid_t pid) {
+     CHECK_EQ(nullptr, IPCThreadState::self()->getServingStackPointer())
+             << "Did not get context from PID " << pid
+@@ -92,6 +105,11 @@
+
+ Access::Access() {
+ #ifdef __ANDROID__
++    mSkipSelinux = IsRoydSelinuxUnavailable();
++    if (mSkipSelinux) {
++        LOG(INFO) << "ROYD: servicemanager kernel SELinux labels unavailable";
++        return;
++    }
+     union selinux_callback cb;
+
+     cb.func_audit = auditCallback;
+@@ -107,7 +125,9 @@
+ }
+
+ Access::~Access() {
+-    freecon(mThisProcessContext);
++    if (mThisProcessContext != nullptr) {
++        freecon(mThisProcessContext);
++    }
+ }
+
+ Access::CallingContext Access::getCallingContext() {
+@@ -120,7 +140,8 @@
+     return CallingContext {
+         .debugPid = callingPid,
+         .uid = ipc->getCallingUid(),
+-        .sid = callingSid ? std::string(callingSid) : getPidcon(callingPid),
++        .sid = mSkipSelinux ? std::string()
++                            : (callingSid ? std::string(callingSid) : getPidcon(callingPid)),
+     };
+ #else
+     return CallingContext();
+@@ -142,6 +163,7 @@
+ bool Access::actionAllowed(const CallingContext& sctx, const char* tctx, const char* perm,
+         const std::string& tname) {
+ #ifdef __ANDROID__
++    if (mSkipSelinux) return true;
+     const char* tclass = "service_manager";
+
+     AuditCallbackData data = {
+@@ -163,6 +185,7 @@
+
+ bool Access::actionAllowedFromLookup(const CallingContext& sctx, const std::string& name, const char *perm) {
+ #ifdef __ANDROID__
++    if (mSkipSelinux) return true;
+     char *tctx = nullptr;
+     if (selabel_lookup(getSehandle(), &tctx, name.c_str(), SELABEL_CTX_ANDROID_SERVICE) != 0) {
+         LOG(ERROR) << "SELinux: No match for " << name << " in service_contexts.\n";
+diff --git a/frameworks/native/cmds/servicemanager/Access.h b/frameworks/native/cmds/servicemanager/Access.h
+--- a/frameworks/native/cmds/servicemanager/Access.h
++++ b/frameworks/native/cmds/servicemanager/Access.h
+@@ -45,6 +45,7 @@
+     virtual bool canFind(const CallingContext& ctx, const std::string& name);
+     virtual bool canAdd(const CallingContext& ctx, const std::string& name);
+     virtual bool canList(const CallingContext& ctx);
++    bool usesSelinux() const { return !mSkipSelinux; }
+
+ private:
+     bool actionAllowed(const CallingContext& sctx, const char* tctx, const char* perm,
+@@ -52,6 +53,7 @@
+     bool actionAllowedFromLookup(const CallingContext& sctx, const std::string& name,
+             const char *perm);
+
++    bool mSkipSelinux = false;
+     char* mThisProcessContext = nullptr;
+ };
+
+diff --git a/frameworks/native/cmds/servicemanager/main.cpp b/frameworks/native/cmds/servicemanager/main.cpp
+--- a/frameworks/native/cmds/servicemanager/main.cpp
++++ b/frameworks/native/cmds/servicemanager/main.cpp
+@@ -164,14 +164,16 @@
+
+     IPCThreadState::self()->disableBackgroundScheduling(true);
+
+-    sp<ServiceManager> manager = sp<ServiceManager>::make(std::make_unique<Access>());
+-    manager->setRequestingSid(true);
++    auto access = std::make_unique<Access>();
++    const bool requestSecurityContext = access->usesSelinux();
++    sp<ServiceManager> manager = sp<ServiceManager>::make(std::move(access));
++    manager->setRequestingSid(requestSecurityContext);
+     if (!manager->addService("manager", manager, false /*allowIsolated*/, IServiceManager::DUMP_FLAG_PRIORITY_DEFAULT).isOk()) {
+         LOG(ERROR) << "Could not self register servicemanager";
+     }
+
+     IPCThreadState::self()->setTheContextObject(manager);
+-    if (!ps->becomeContextManager()) {
++    if (!ps->becomeContextManager(requestSecurityContext)) {
+         LOG(FATAL) << "Could not become context manager";
+     }
+
+diff --git a/frameworks/native/libs/binder/ProcessState.cpp b/frameworks/native/libs/binder/ProcessState.cpp
+--- a/frameworks/native/libs/binder/ProcessState.cpp
++++ b/frameworks/native/libs/binder/ProcessState.cpp
+@@ -233,10 +233,15 @@
+
+ bool ProcessState::becomeContextManager()
+ {
++    return becomeContextManager(true);
++}
++
++bool ProcessState::becomeContextManager(bool requestSecurityContext)
++{
+     std::unique_lock<std::mutex> _l(mLock);
+
+     flat_binder_object obj {
+-        .flags = FLAT_BINDER_FLAG_TXN_SECURITY_CTX,
++        .flags = static_cast<__u32>(requestSecurityContext ? FLAT_BINDER_FLAG_TXN_SECURITY_CTX : 0),
+     };
+
+     int result = ioctl(mDriverFD, BINDER_SET_CONTEXT_MGR_EXT, &obj);
+diff --git a/frameworks/native/libs/binder/include/binder/ProcessState.h b/frameworks/native/libs/binder/include/binder/ProcessState.h
+--- a/frameworks/native/libs/binder/include/binder/ProcessState.h
++++ b/frameworks/native/libs/binder/include/binder/ProcessState.h
+@@ -89,6 +89,7 @@
+     LIBBINDER_EXPORTED void startThreadPool();
+
+     [[nodiscard]] LIBBINDER_EXPORTED bool becomeContextManager();
++    [[nodiscard]] LIBBINDER_EXPORTED bool becomeContextManager(bool requestSecurityContext);
+
+     LIBBINDER_EXPORTED sp<IBinder> getStrongProxyForHandle(int32_t handle);
+     LIBBINDER_EXPORTED void expungeHandle(int32_t handle, IBinder* binder);

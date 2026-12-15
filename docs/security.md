@@ -48,6 +48,8 @@ Android 16's [property service](../android/patches/android-16.0.0_r4/0013-init-h
 
 Android 16 [init starts services without SELinux labels](../android/patches/android-16.0.0_r4/0014-init-start-services-without-unavailable-selinux-labels.patch) under the same container gate when libselinux reports disabled. This covers service and socket labels and the vendor init subcontext. The usual UID, GID, mode and capability handling still applies.
 
+Android 16's [Binder service managers](../android/patches/android-16.0.0_r4/0015-servicemanager-handle-unavailable-binder-labels.patch) use an empty SID and omit requests for kernel SELinux labels under that same gate. Binder caller UID and PID, isolated-app rules, service registration checks and declaration requirements still apply.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

@@ -27,6 +27,7 @@ run ./android/scripts/android15-container-init-test.sh
 run ./android/scripts/android15-property-peer-context-container-test.sh
 run ./android/scripts/android16-property-peer-context-container-test.sh
 run ./android/scripts/android15-servicemanager-container-test.sh
+run ./android/scripts/android16-servicemanager-container-test.sh
 run ./android/scripts/android15-binder-security-context-test.sh
 run ./android/scripts/android15-vold-container-test.sh
 run ./android/scripts/android15-system-suspend-container-test.sh
