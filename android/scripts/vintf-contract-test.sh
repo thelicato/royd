@@ -134,6 +134,9 @@ ROYD_ANDROID_VERSION=16 "$script_dir/install-royd.sh" "$work" standard >/dev/nul
 manifest_rel=vintf/manifest-16.xml
 cmp "$android_dir/royd/device/royd/$manifest_rel" "$work/device/royd/$manifest_rel"
 grep -Fxq "DEVICE_MANIFEST_FILE := device/royd/$manifest_rel" "$work/device/royd/BoardConfigVersion.mk"
+# BatteryService needs the default IHealth instance.
+grep -Fxq 'PRODUCT_PACKAGES += android.hardware.health-service.example' \
+  "$work/vendor/royd/version.mk" || fail 'Android 16 product omits the module-owned Health service'
 # AudioFlinger needs the default module supplied by the AOSP audio APEX.
 grep -Fxq '$(call inherit-product, vendor/royd/audio/aosp-aidl.mk)' "$work/vendor/royd/version.mk" || \
   fail 'Android 16 product omits the AIDL audio configuration'
