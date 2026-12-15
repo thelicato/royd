@@ -95,7 +95,7 @@ case "$audio_service" in
   *) fail "unsupported Android audio service: $audio_service" ;;
 esac
 case "$keymint_service" in
-  ''|android.hardware.security.keymint-service) ;;
+  ''|android.hardware.security.keymint-service|android.hardware.security.keymint-service.nonsecure) ;;
   *) fail "unsupported Android KeyMint service: $keymint_service" ;;
 esac
 case "$codec2_hal" in

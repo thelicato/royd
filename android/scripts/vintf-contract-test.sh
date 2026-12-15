@@ -134,6 +134,11 @@ ROYD_ANDROID_VERSION=16 "$script_dir/install-royd.sh" "$work" standard >/dev/nul
 manifest_rel=vintf/manifest-16.xml
 cmp "$android_dir/royd/device/royd/$manifest_rel" "$work/device/royd/$manifest_rel"
 grep -Fxq "DEVICE_MANIFEST_FILE := device/royd/$manifest_rel" "$work/device/royd/BoardConfigVersion.mk"
+# Android 16 uses the nonsecure implementation and its module-owned fragments.
+grep -Fxq 'PRODUCT_PACKAGES += android.hardware.security.keymint-service.nonsecure' \
+  "$work/vendor/royd/version.mk" || fail 'Android 16 product omits its software KeyMint service'
+! grep -Fxq 'PRODUCT_PACKAGES += android.hardware.security.keymint-service' \
+  "$work/vendor/royd/version.mk" || fail 'Android 16 product selects two KeyMint implementations'
 python3 - "$work/device/royd/$manifest_rel" <<'PY'
 import sys
 import xml.etree.ElementTree as ET

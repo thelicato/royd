@@ -6,6 +6,8 @@ royd currently has two runtime security modes. `privileged` is the development b
 
 Android 15 installs AOSP's `android.hardware.security.keymint-service` as the container baseline. It is AOSP's explicitly insecure reference implementation: KeyMint and its trusted-application logic run together as ordinary vendor userspace, not inside a trusted execution environment. It satisfies Keystore2's mandatory default KeyMint service dependency, but it does not provide hardware-backed key protection. Do not use this baseline to claim resistance against a compromised container or host.
 
+The Android 16 configuration uses AOSP's `android.hardware.security.keymint-service.nonsecure`. It supplies the default KeyMint service and its own VINTF fragments. It runs the reference trusted application in the HAL process and provides no hardware-backed key protection.
+
 ## Privileged mode
 
 On Android 15, debuggerd handles a host's root-only core-dump policy without changing host sysctls. Under `ROYD_CONTAINER=1` with `/sys/fs/selinux/enforce` absent through `ENOENT`, a saved process dumpability of 2 becomes 0 after diagnostic capture. [Linux reports mode 2 but cannot restore it through `PR_SET_DUMPABLE`](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html); leaving the process non-dumpable avoids a diagnostic-induced exit and removes temporary ptrace access. Modes 0/1, other errors, ptracer restoration and fatal-signal handling retain stock behaviour. The bounded diagnostic marker is emitted only when this path runs.
