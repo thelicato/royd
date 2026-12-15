@@ -102,6 +102,7 @@ run ./android/scripts/android15-wifi-mac-container-test.sh
 run ./android/scripts/android15-gpu-work-container-test.sh
 run ./android/scripts/android15-cpu-residency-container-test.sh
 run ./android/scripts/android15-uid-cpu-cleanup-container-test.sh
+run ./android/scripts/uid-cpu-cleanup-container-test.sh 16
 run ./android/scripts/android15-display-identification-test.sh
 run ./android/scripts/android15-composer-vsync-test.sh
 run ./android/scripts/android15-binder-freezer-container-test.sh

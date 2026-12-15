@@ -36,6 +36,8 @@ Android 16's [volume daemon](../android/patches/android-16.0.0_r4/0007-vold-scop
 
 Android 16 [disables Binder freezing](../android/patches/android-16.0.0_r4/0008-framework-isolate-binder-freezer-operations.patch) under the same gate. Cached-app freezing is unavailable, and direct framework freeze and status requests are rejected before reaching the driver. Package process removal retains private UID-cgroup freezing and synchronous termination.
 
+Android 16 [keeps UID CPU-stat cleanup local](../android/patches/android-16.0.0_r4/0009-framework-keep-container-uid-cpu-cleanup-local.patch) under the same gate. The framework retires its own history and preserves independent BPF accounting while leaving the host's legacy UID counters alone.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

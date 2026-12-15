@@ -42,7 +42,7 @@
 .PHONY: android15-wifi-mac-container-test
 .PHONY: android15-gpu-work-container-test
 .PHONY: android15-cpu-residency-container-test
-.PHONY: android15-uid-cpu-cleanup-container-test
+.PHONY: android15-uid-cpu-cleanup-container-test android16-uid-cpu-cleanup-container-test
 .PHONY: android15-display-identification-test
 .PHONY: android15-composer-vsync-test
 .PHONY: android15-binder-freezer-container-test android16-binder-freezer-container-test
@@ -695,6 +695,9 @@ android15-cpu-residency-container-test:
 
 android15-uid-cpu-cleanup-container-test:
 	./android/scripts/android15-uid-cpu-cleanup-container-test.sh
+
+android16-uid-cpu-cleanup-container-test:
+	./android/scripts/uid-cpu-cleanup-container-test.sh 16
 
 android15-display-identification-test:
 	./android/scripts/android15-display-identification-test.sh
