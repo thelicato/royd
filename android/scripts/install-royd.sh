@@ -206,6 +206,10 @@ if [ "$app_widgets" = 1 ] && [ "$hal_profile" = graphical ]; then
   printf 'PRODUCT_COPY_FILES += frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml\n' >> "$vendor_dst/version.mk"
 fi
 if [ -n "$cgroup2_subtree" ]; then
+  cgroups_config="$android_dir/versions/cgroups-$ANDROID_VERSION.json"
+  if [ -f "$cgroups_config" ]; then
+    cp "$cgroups_config" "$vendor_dst/cgroups.json"
+  fi
   printf 'ROYD_CGROUP2_SUBTREE := %s\n' "$cgroup2_subtree" >> "$vendor_dst/version.mk"
   printf 'PRODUCT_MEMCG_V2_FORCE_ENABLED := true\n' >> "$vendor_dst/version.mk"
   printf 'PRODUCT_COPY_FILES += vendor/royd/cgroups.json:$(TARGET_COPY_OUT_VENDOR)/etc/cgroups.json\n' >> "$vendor_dst/version.mk"

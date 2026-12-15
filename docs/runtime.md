@@ -35,6 +35,8 @@ A missing binderfs implementation is considered a host compatibility failure. ro
 
 Linux binderfs is specifically designed to provide independent Binder device sets per binderfs instance, which is the isolation model royd intends to use for multiple containers.
 
+Android 16's [memory setup](../android/patches/android-16.0.0_r4/0016-libprocessgroup-delegate-container-memory-subtree.patch) uses the existing OCI cgroup-v2 domain. Android init moves into `/sys/fs/cgroup/royd/init` before enabling memory delegation and grants the Android system UID control of the `royd` subtree. Docker's cgroup root retains its ownership. An unavailable or busy controller is reported if setup cannot complete within the retry deadline.
+
 ## Container logging
 
 `init.royd.rc` waits for Android `logd` to report itself running, then starts `royd-logcat`. The helper runs `logcat -b all -v threadtime` and connects its output to PID 1's stdout and stderr. Android `/init` therefore remains PID 1 while normal OCI logging captures Android logs.

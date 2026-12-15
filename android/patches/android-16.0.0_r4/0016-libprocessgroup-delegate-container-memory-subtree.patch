@@ -1,0 +1,178 @@
+diff --git a/system/core/libprocessgroup/internal.h b/system/core/libprocessgroup/internal.h
+--- a/system/core/libprocessgroup/internal.h
++++ b/system/core/libprocessgroup/internal.h
+@@ -16,6 +16,19 @@
+
+ #pragma once
+
++#include <cerrno>
++#include <cstdlib>
++#include <cstring>
+ #include <string>
++#include <string_view>
++#include <unistd.h>
+
+-static const std::string CGROUP_V2_ROOT_DEFAULT = "/sys/fs/cgroup";
+\ No newline at end of file
++static const std::string CGROUP_V2_ROOT_DEFAULT = "/sys/fs/cgroup";
++inline constexpr std::string_view kRoydCgroupRoot = "/sys/fs/cgroup/royd";
++
++inline bool IsRoydContainerCgroup(std::string_view path) {
++    if (path != kRoydCgroupRoot) return false;
++    const char* container = getenv("ROYD_CONTAINER");
++    return container != nullptr && strcmp(container, "1") == 0 &&
++           access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT;
++}
+diff --git a/system/core/libprocessgroup/setup/cgroup_map_write.cpp b/system/core/libprocessgroup/setup/cgroup_map_write.cpp
+--- a/system/core/libprocessgroup/setup/cgroup_map_write.cpp
++++ b/system/core/libprocessgroup/setup/cgroup_map_write.cpp
+@@ -27,6 +27,12 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+
++#include <chrono>
++#include <thread>
++
++#include <android-base/file.h>
++#include <cutils/android_filesystem_config.h>
++
+ #include <android-base/logging.h>
+ #include <processgroup/cgroup_descriptor.h>
+ #include <processgroup/processgroup.h>
+@@ -269,6 +275,55 @@
+     return ::ActivateControllers(path, descriptors);
+ }
+
++#if defined(__ANDROID__)
++static bool EnableRoydMemory(const std::string& path) {
++    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++    do {
++        if (android::base::WriteStringToFile("+memory", path)) return true;
++        if (errno != EBUSY || std::chrono::steady_clock::now() >= deadline) break;
++        std::this_thread::sleep_for(std::chrono::milliseconds(50));
++        errno = EBUSY;
++    } while (std::chrono::steady_clock::now() < deadline);
++    PLOG(ERROR) << "Failed to enable container memory controller at " << path;
++    return false;
++}
++
++static bool SetupRoydCgroup(const CgroupDescriptor& descriptor) {
++    // A real hierarchy root has no cgroup.type. Require the OCI namespace's
++    // domain and an init that is at that domain's root or its own leaf.
++    std::string type;
++    std::string membership;
++    if (!android::base::ReadFileToString("/sys/fs/cgroup/cgroup.type", &type) ||
++        type != "domain\n" ||
++        !android::base::ReadFileToString("/proc/self/cgroup", &membership) ||
++        (membership != "0::/\n" && membership != "0::/royd/init\n")) {
++        LOG(ERROR) << "ROYD requires a private OCI cgroup-v2 domain for Android init";
++        return false;
++    }
++
++    const std::string root = descriptor.controller()->path();
++    const std::string leaf = root + "/init";
++    if (!Mkdir(root, 0, "", "") || !Mkdir(leaf, 0, "", "") ||
++        !android::base::WriteStringToFile("0", leaf + "/cgroup.procs") ||
++        !EnableRoydMemory("/sys/fs/cgroup/cgroup.subtree_control") ||
++        !EnableRoydMemory(root + "/cgroup.subtree_control")) {
++        PLOG(ERROR) << "Failed to prepare delegated Android cgroup at " << root;
++        return false;
++    }
++
++    for (const char* child : {"", "/cgroup.procs", "/cgroup.threads", "/cgroup.subtree_control"}) {
++        const std::string path = root + child;
++        if (lchown(path.c_str(), AID_SYSTEM, AID_SYSTEM) != 0) {
++            PLOG(ERROR) << "Failed to delegate " << path;
++            return false;
++        }
++    }
++
++    LOG(INFO) << "ROYD: using delegated cgroup v2 subtree at " << root;
++    return true;
++}
++#endif
++
+ bool CgroupSetup() {
+     CgroupDescriptorMap descriptors;
+
+@@ -283,8 +338,19 @@
+         return false;
+     }
+
+-    // setup cgroups
++    bool delegated = false;
++#if defined(__ANDROID__)
++    const auto unified = descriptors.find(CGROUPV2_HIERARCHY_NAME);
++    if (unified != descriptors.end() && IsRoydContainerCgroup(unified->second.controller()->path())) {
++        if (!SetupRoydCgroup(unified->second)) return false;
++        delegated = true;
++    }
++#endif
++
++    // The container uses its existing OCI hierarchy and any existing legacy
++    // mounts. Mount and ownership changes for legacy controllers are left to the host.
+     for (auto& [name, descriptor] : descriptors) {
++        if (delegated) break;
+         if (descriptor.controller()->flags() & CGROUPRC_CONTROLLER_FLAG_MOUNTED) {
+             LOG(WARNING) << "Attempt to call CgroupSetup() more than once";
+             return true;
+diff --git a/system/core/libprocessgroup/cgroup_map.cpp b/system/core/libprocessgroup/cgroup_map.cpp
+--- a/system/core/libprocessgroup/cgroup_map.cpp
++++ b/system/core/libprocessgroup/cgroup_map.cpp
+@@ -29,6 +29,8 @@
+ #include <processgroup/processgroup.h>
+ #include <processgroup/util.h>
+
++#include "internal.h"
++
+ using android::base::StringPrintf;
+ using android::base::WriteStringToFile;
+
+@@ -58,6 +58,10 @@
+ bool CgroupControllerWrapper::IsUsable() {
+     if (!HasValue()) return false;
+
++    if (version() == 2 && name() == std::string_view("memory") && IsRoydContainerCgroup(path())) {
++        return access((std::string(path()) + "/memory.current").c_str(), F_OK) == 0;
++    }
++
+     if (state_ == UNKNOWN) {
+         if (__builtin_available(android 30, *)) {
+             uint32_t flags = controller_->flags();
+@@ -123,6 +127,16 @@
+         *group = content.substr(start_pos, end_pos - start_pos);
+     }
+
++    if (version() == 2 && IsRoydContainerCgroup(path())) {
++        if (*group == "royd") {
++            group->clear();
++        } else if (group->starts_with("royd/")) {
++            group->erase(0, 5);
++        } else {
++            return false;
++        }
++    }
++
+     return true;
+ }
+
+diff --git a/system/core/libprocessgroup/processgroup.cpp b/system/core/libprocessgroup/processgroup.cpp
+--- a/system/core/libprocessgroup/processgroup.cpp
++++ b/system/core/libprocessgroup/processgroup.cpp
+@@ -49,6 +49,8 @@
+ #include <processgroup/processgroup.h>
+ #include <task_profiles.h>
+
++#include "internal.h"
++
+ using android::base::GetBoolProperty;
+ using android::base::StringPrintf;
+ using android::base::WriteStringToFile;
+@@ -98,5 +98,6 @@
+     CgroupControllerWrapper controller = CgroupMap::GetInstance().FindController("memory");
+
+-    if (!controller.HasValue()) {
++    if (!controller.HasValue() ||
++        (controller.version() == 2 && IsRoydContainerCgroup(controller.path()))) {
+         return false;
+     }
