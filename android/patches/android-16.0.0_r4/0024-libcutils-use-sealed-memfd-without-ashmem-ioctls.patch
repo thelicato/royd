@@ -1,0 +1,68 @@
+diff --git a/system/core/libcutils/ashmem-dev.cpp b/system/core/libcutils/ashmem-dev.cpp
+--- a/system/core/libcutils/ashmem-dev.cpp
++++ b/system/core/libcutils/ashmem-dev.cpp
+@@ -23,6 +23,8 @@
+ #include <linux/ashmem.h>
+ #include <linux/memfd.h>
+ #include <log/log.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <sys/ioctl.h>
+ #include <sys/mman.h>
+ #include <sys/stat.h>
+@@ -54,6 +56,25 @@
+
+ /* set to true for verbose logging and other debug  */
+ static bool debug_log = false;
++
++static bool is_royd_container_without_selinux() {
++    static const bool result = [] {
++        const char* container = getenv("ROYD_CONTAINER");
++        if (container == nullptr || strcmp(container, "1") != 0) return false;
++
++        const int saved_errno = errno;
++        struct stat st;
++        const bool disabled = stat("/sys/fs/selinux/enforce", &st) == -1 && errno == ENOENT;
++        errno = saved_errno;
++        return disabled;
++    }();
++    return result;
++}
++
++static unsigned int memfd_creation_flags() {
++    return MFD_CLOEXEC |
++            (is_royd_container_without_selinux() ? MFD_NOEXEC_SEAL : MFD_ALLOW_SEALING);
++}
+
+ /* Determine if memfd can be supported. This is just one-time hardwork
+  * which will be cached by the caller.
+@@ -74,7 +95,7 @@
+     // This code needs to build on API levels before 30,
+     // so we can't use the libc wrapper.
+     android::base::unique_fd fd(
+-            syscall(__NR_memfd_create, "test_android_memfd", MFD_CLOEXEC | MFD_ALLOW_SEALING));
++            syscall(__NR_memfd_create, "test_android_memfd", memfd_creation_flags()));
+     if (fd == -1) {
+         ALOGE("memfd_create() failed: %m, no memfd support");
+         return false;
+@@ -95,6 +116,11 @@
+
+     // Check that the kernel supports the ashmem ioctls on a memfd.
+     int ashmem_size = TEMP_FAILURE_RETRY(ioctl(fd, ASHMEM_GET_SIZE, 0));
++    if (ashmem_size == -1 && errno == ENOTTY && is_royd_container_without_selinux()) {
++        // The ashmem APIs below recognise memfd descriptors and use native file operations.
++        ALOGI("ROYD: using sealed memfd without kernel ashmem compatibility ioctls");
++        return true;
++    }
+     if (ashmem_size != static_cast<int>(buf_size)) {
+         ALOGE("ioctl(ASHMEM_GET_SIZE): %d != buf_size: %zd , no ashmem-memfd compat support",
+               ashmem_size, buf_size);
+@@ -217,7 +243,7 @@
+ static int memfd_create_region(const char* name, size_t size) {
+     // This code needs to build on API levels before 30,
+     // so we can't use the libc wrapper.
+-    android::base::unique_fd fd(syscall(__NR_memfd_create, name, MFD_CLOEXEC | MFD_ALLOW_SEALING));
++    android::base::unique_fd fd(syscall(__NR_memfd_create, name, memfd_creation_flags()));
+
+     if (fd == -1) {
+         ALOGE("memfd_create(%s, %zd) failed: %m", name, size);

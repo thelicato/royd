@@ -35,6 +35,7 @@ health_service=${ANDROID_HEALTH_SERVICE:-}
 power_service=${ANDROID_POWER_SERVICE:-}
 audio_service=${ANDROID_AUDIO_SERVICE:-}
 audio_property_partition=${ANDROID_AUDIO_PROPERTY_PARTITION:-system}
+memfd_post_fs_data=${ANDROID_MEMFD_POST_FS_DATA:-0}
 keymint_service=${ANDROID_KEYMINT_SERVICE:-}
 codec2_hal=${ANDROID_CODEC2_HAL:-}
 app_widgets=${ANDROID_APP_WIDGETS:-0}
@@ -98,6 +99,10 @@ esac
 case "$audio_property_partition" in
   system|product) ;;
   *) fail "unsupported Android audio property partition: $audio_property_partition" ;;
+esac
+case "$memfd_post_fs_data" in
+  0|1) ;;
+  *) fail "unsupported Android post-fs-data memfd selector: $memfd_post_fs_data" ;;
 esac
 case "$keymint_service" in
   ''|android.hardware.security.keymint-service|android.hardware.security.keymint-service.nonsecure) ;;
@@ -231,6 +236,13 @@ if [ -n "$graphics_mapper" ]; then
   printf 'PRODUCT_VENDOR_PROPERTIES += ro.vendor.royd.graphics_mapper=%s\n' "$graphics_mapper" >> "$vendor_dst/version.mk"
 fi
 printf 'PRODUCT_VENDOR_PROPERTIES += ro.vendor.royd.memory_compat=%s\n' "$ANDROID_MEMORY_COMPAT" >> "$vendor_dst/version.mk"
+if [ "$memfd_post_fs_data" = 1 ]; then
+  cat >> "$vendor_dst/init.royd.rc" <<'EOF'
+
+on post-fs-data
+    setprop sys.use_memfd true
+EOF
+fi
 printf 'ROYD_GRAPHICS_COMPOSER := %s\n' "$graphics_composer" >> "$vendor_dst/version.mk"
 case "$graphics_composer" in
   aidl4-client) ;;
