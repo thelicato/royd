@@ -1,0 +1,78 @@
+diff --git a/frameworks/base/services/core/java/com/android/server/am/Freezer.java b/frameworks/base/services/core/java/com/android/server/am/Freezer.java
+--- a/frameworks/base/services/core/java/com/android/server/am/Freezer.java
++++ b/frameworks/base/services/core/java/com/android/server/am/Freezer.java
+@@ -20,4 +20,8 @@
+
+ import android.os.Process;
++import android.system.ErrnoException;
++import android.system.Os;
++import android.system.OsConstants;
++import android.util.Slog;
+
+ /**
+@@ -29,4 +33,30 @@
+  */
+ class Freezer {
++
++    // Older Binder freeze ioctls match host-global PIDs, not container PIDs.
++    // Keep these operations disabled until namespace-safe behaviour is qualified.
++    private static final boolean BINDER_FREEZER_ALLOWED = !isRoydContainerWithoutSelinux();
++
++    private static boolean isRoydContainerWithoutSelinux() {
++        if (!"1".equals(System.getenv("ROYD_CONTAINER"))) {
++            return false;
++        }
++        try {
++            Os.stat("/sys/fs/selinux/enforce");
++            return false;
++        } catch (ErrnoException error) {
++            return error.errno == OsConstants.ENOENT;
++        }
++    }
++
++    static {
++        if (!BINDER_FREEZER_ALLOWED) {
++            Slog.i(TAG_AM, "ROYD: Binder freezing disabled: PID namespace safety is unqualified");
++        }
++    }
++
++    public boolean isBinderFreezerAllowed() {
++        return BINDER_FREEZER_ALLOWED;
++    }
+
+     /**
+@@ -58,4 +88,7 @@
+      */
+     public int freezeBinder(int pid, boolean freeze, int timeoutMs) {
++        if (!isBinderFreezerAllowed()) {
++            throw new UnsupportedOperationException("Binder freezing is unavailable in royd containers");
++        }
+         return nativeFreezeBinder(pid, freeze, timeoutMs);
+     }
+@@ -69,4 +102,7 @@
+      */
+     public int getBinderFreezeInfo(int pid) {
++        if (!isBinderFreezerAllowed()) {
++            throw new UnsupportedOperationException("Binder freezing is unavailable in royd containers");
++        }
+         return nativeGetBinderFreezeInfo(pid);
+     }
+@@ -77,5 +113,5 @@
+      */
+     public boolean isFreezerSupported() {
+-        return nativeIsFreezerSupported();
++        return isBinderFreezerAllowed() && nativeIsFreezerSupported();
+     }
+
+diff --git a/frameworks/base/services/core/java/com/android/server/am/ProcessList.java b/frameworks/base/services/core/java/com/android/server/am/ProcessList.java
+--- a/frameworks/base/services/core/java/com/android/server/am/ProcessList.java
++++ b/frameworks/base/services/core/java/com/android/server/am/ProcessList.java
+@@ -3056,5 +3056,7 @@
+             final int pid = procs.get(i).first.getPid();
+             int nRetries = 0;
+-            if (pid > 0) {
++            // Retain private UID-cgroup freezing and synchronous termination below,
++            // but never submit container PIDs to unqualified Binder freezer ioctls.
++            if (pid > 0 && mService.getFreezer().isBinderFreezerAllowed()) {
+                 try {
+                     int rc;

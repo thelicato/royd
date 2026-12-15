@@ -45,7 +45,7 @@
 .PHONY: android15-uid-cpu-cleanup-container-test
 .PHONY: android15-display-identification-test
 .PHONY: android15-composer-vsync-test
-.PHONY: android15-binder-freezer-container-test
+.PHONY: android15-binder-freezer-container-test android16-binder-freezer-container-test
 .PHONY: android15-installer-frp-container-test
 .PHONY: android15-oci-network-container-test
 .PHONY: android15-host-clock-container-test android16-host-clock-container-test
@@ -704,6 +704,9 @@ android15-composer-vsync-test:
 
 android15-binder-freezer-container-test:
 	./android/scripts/android15-binder-freezer-container-test.sh
+
+android16-binder-freezer-container-test:
+	./android/scripts/binder-freezer-container-test.sh 16
 
 android15-installer-frp-container-test:
 	./android/scripts/android15-installer-frp-container-test.sh

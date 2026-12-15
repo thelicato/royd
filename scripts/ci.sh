@@ -105,6 +105,7 @@ run ./android/scripts/android15-uid-cpu-cleanup-container-test.sh
 run ./android/scripts/android15-display-identification-test.sh
 run ./android/scripts/android15-composer-vsync-test.sh
 run ./android/scripts/android15-binder-freezer-container-test.sh
+run ./android/scripts/binder-freezer-container-test.sh 16
 run ./android/scripts/android15-installer-frp-container-test.sh
 run ./android/scripts/android15-oci-network-container-test.sh
 run ./android/scripts/android15-host-clock-container-test.sh

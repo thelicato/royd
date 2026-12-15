@@ -34,6 +34,8 @@ Android 16's [framework clock setters](../android/patches/android-16.0.0_r4/0006
 
 Android 16's [volume daemon](../android/patches/android-16.0.0_r4/0007-vold-scope-container-fuse-aborts.patch) restricts FUSE aborts to connections visible in its mount namespace under the same gate. It pins the control directory and rechecks visibility before writing to it so a recycled connection number cannot redirect the write. The existing virtiofs exclusion still applies.
 
+Android 16 [disables Binder freezing](../android/patches/android-16.0.0_r4/0008-framework-isolate-binder-freezer-operations.patch) under the same gate. Cached-app freezing is unavailable, and direct framework freeze and status requests are rejected before reaching the driver. Package process removal retains private UID-cgroup freezing and synchronous termination.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:
