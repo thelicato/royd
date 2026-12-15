@@ -1,0 +1,86 @@
+diff --git a/frameworks/native/services/gpuservice/GpuService.cpp b/frameworks/native/services/gpuservice/GpuService.cpp
+--- a/frameworks/native/services/gpuservice/GpuService.cpp
++++ b/frameworks/native/services/gpuservice/GpuService.cpp
+@@ -37,10 +37,14 @@
+ #include <utils/Trace.h>
+ #include <vkjson.h>
+ #include <vkprofiles.h>
+
++#include <cerrno>
++#include <cstdlib>
++#include <cstring>
++#include <memory>
+ #include <thread>
+-#include <memory>
++#include <unistd.h>
+
+ namespace graphicsenv_flags = com::android::graphics::graphicsenv::flags;
+
+ namespace android {
+@@ -51,8 +55,17 @@
+ status_t cmdHelp(int out);
+ status_t cmdVkjson(int out, int err);
+ status_t cmdVkprofiles(int out, int err);
+ void dumpGameDriverInfo(std::string* result);
++
++bool skipHostGpuTracing() {
++    static const bool skip = [] {
++        const char* container = getenv("ROYD_CONTAINER");
++        return container != nullptr && strcmp(container, "1") == 0 &&
++               access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT;
++    }();
++    return skip;
++}
+ } // namespace
+
+ const String16 sDump("android.permission.DUMP");
+ const String16 sAccessGpuServicePermission("android.permission.ACCESS_GPU_SERVICE");
+@@ -69,13 +82,21 @@
+         mGpuMemTracer(std::make_unique<GpuMemTracer>()),
+         mFeatureOverrideParser(kConfigFilePath) {
+
+     mGpuMemAsyncInitThread = std::make_unique<std::thread>([this] (){
++        if (skipHostGpuTracing()) {
++            ALOGI("ROYD: not starting host-global GPU memory tracing");
++            return;
++        }
+         mGpuMem->initialize();
+         mGpuMemTracer->initialize(mGpuMem);
+     });
+
+     mGpuWorkAsyncInitThread = std::make_unique<std::thread>([this]() {
++        if (skipHostGpuTracing()) {
++            ALOGI("ROYD: not starting host-global GPU work tracing");
++            return;
++        }
+         mGpuWork->initialize();
+     });
+ };
+
+@@ -228,16 +249,24 @@
+             dumpGameDriverInfo(&result);
+             result.append("\n");
+         }
+         if (dumpAll || dumpMem) {
+-            mGpuMem->dump(args, &result);
++            if (skipHostGpuTracing()) {
++                result.append("GPU memory tracing unavailable: host-global accounting");
++            } else {
++                mGpuMem->dump(args, &result);
++            }
+             result.append("\n");
+         }
+         if (dumpAll || dumpStats) {
+             mGpuStats->dump(args, &result);
+             result.append("\n");
+         }
+          if (dumpAll || dumpWork) {
+-            mGpuWork->dump(args, &result);
++            if (skipHostGpuTracing()) {
++                result.append("GPU work tracing unavailable: host-global accounting");
++            } else {
++                mGpuWork->dump(args, &result);
++            }
+             result.append("\n");
+         }
+     }

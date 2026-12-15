@@ -101,6 +101,7 @@ run ./android/scripts/android15-storage-capacity-container-test.sh
 run ./android/scripts/android15-gpu-memory-container-test.sh
 run ./android/scripts/android15-wifi-mac-container-test.sh
 run ./android/scripts/android15-gpu-work-container-test.sh
+run ./android/scripts/android16-gpu-tracing-isolation-test.sh
 run ./android/scripts/android15-cpu-residency-container-test.sh
 run ./android/scripts/android15-uid-cpu-cleanup-container-test.sh
 run ./android/scripts/uid-cpu-cleanup-container-test.sh 16

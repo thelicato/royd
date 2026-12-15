@@ -40,6 +40,8 @@ Android 16 [keeps UID CPU-stat cleanup local](../android/patches/android-16.0.0_
 
 Android 16's [memory-pressure handling](../android/patches/android-16.0.0_r4/0010-memory-keep-container-pressure-handling-local.patch) skips host-global OOM and reclaim event collection under the same gate. The low-memory daemon uses its existing vmstat fallback and independent PSI monitoring. It leaves the host's legacy kernel low-memory-killer controls alone.
 
+Android 16's [GPU service](../android/patches/android-16.0.0_r4/0011-gpuservice-keep-host-global-tracing-off.patch) reports host-global GPU memory and work tracing as unavailable under the same gate. Rendering, driver reporting and other GPU statistics retain the platform behaviour.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:
