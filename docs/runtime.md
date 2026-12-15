@@ -41,6 +41,8 @@ Android 16 [netd uses this delegated subtree](../android/patches/android-16.0.0_
 
 Android 16's [device coldboot](../android/patches/android-16.0.0_r4/0017-ueventd-discover-container-apex-devices-without-host-replay.patch) reads kernel registration metadata for APEX controls and loop devices. It handles live loop and device-mapper events for the container's `/dev`. Discovery leaves host sysfs ownership, modes and event controls alone.
 
+Android 16 includes the upstream AIDL audio APEX and royd's timing-only audio configuration. The APEX provides the default audio module and its matching init and VINTF declarations. The configuration requires no physical ALSA device.
+
 ## Container logging
 
 Android 16 [init retains the OCI output streams](../android/patches/android-16.0.0_r4/0020-init-preserve-container-logging.patch) and sends startup diagnostics to stderr when the royd container gate applies and kernel SELinux is unavailable. Stdin still points to `/dev/null`.
