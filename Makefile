@@ -33,6 +33,7 @@
 .PHONY: android15-task-persister-container-test
 .PHONY: android15-host-power-container-test android16-system-suspend-container-test
 .PHONY: android15-init-host-controls-test android16-init-host-controls-test android16-init-sysrq-container-test
+.PHONY: android16-init-tracing-isolation-test
 .PHONY: android15-framework-readiness-container-test
 .PHONY: android15-settings-hardware-container-test
 .PHONY: android15-settings-emergency-test android15-settings-search-container-test android15-settings-service-container-test android15-settings-hearing-aid-container-test
@@ -635,6 +636,9 @@ android16-init-host-controls-test:
 
 android16-init-sysrq-container-test:
 	./android/scripts/android16-init-sysrq-container-test.sh
+
+android16-init-tracing-isolation-test:
+	./android/scripts/android16-init-tracing-isolation-test.sh
 
 android15-framework-readiness-container-test:
 	./android/scripts/android15-framework-readiness-container-test.sh

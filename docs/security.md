@@ -42,6 +42,8 @@ Android 16's [memory-pressure handling](../android/patches/android-16.0.0_r4/001
 
 Android 16's [GPU service](../android/patches/android-16.0.0_r4/0011-gpuservice-keep-host-global-tracing-off.patch) reports host-global GPU memory and work tracing as unavailable under the same gate. Rendering, driver reporting and other GPU statistics retain the platform behaviour.
 
+Android 16 [init skips tracefs and debugfs mounts](../android/patches/android-16.0.0_r4/0012-init-leave-shared-tracing-and-lowmemory-controls-alone.patch) under the same gate. It also leaves tracing controls and the legacy low-memory-killer controls alone when applying boot-time writes, ownership and mode changes.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

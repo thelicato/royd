@@ -1,0 +1,88 @@
+diff --git a/system/core/init/builtins.cpp b/system/core/init/builtins.cpp
+--- a/system/core/init/builtins.cpp
++++ b/system/core/init/builtins.cpp
+@@ -441,10 +441,29 @@
+     return {};
+ }
+
++static bool IsRoydContainerWithoutSelinux() {
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || strcmp(container, "1") != 0) {
++        return false;
++    }
++    const int saved_errno = errno;
++    const bool skip = access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT;
++    errno = saved_errno;
++    return skip;
++}
++
++static bool IsHostTracingPath(std::string_view path) {
++    return path == "/sys/kernel/tracing" || StartsWith(path, "/sys/kernel/tracing/") ||
++           path == "/sys/kernel/debug/tracing" || StartsWith(path, "/sys/kernel/debug/tracing/");
++}
++
+ // mkdir <path> [mode] [owner] [group] [<option> ...]
+ static Result<void> do_mkdir(const BuiltinArguments& args) {
+     auto options = ParseMkdir(args.args);
+     if (!options.ok()) return options.error();
++    if (IsHostTracingPath(options->target) && IsRoydContainerWithoutSelinux()) {
++        return {};
++    }
+     return make_dir_with_options(*options);
+ }
+
+@@ -481,6 +500,10 @@
+
+ /* mount <type> <device> <path> <flags ...> <options> */
+ static Result<void> do_mount(const BuiltinArguments& args) {
++    if ((args[1] == "tracefs" || args[1] == "debugfs") && IsRoydContainerWithoutSelinux()) {
++        LOG(INFO) << "ROYD: skipping shared kernel tracing filesystem mount";
++        return {};
++    }
+     const char* options = nullptr;
+     unsigned flags = 0;
+     bool wait = false;
+@@ -896,6 +919,8 @@
+             "/sys/kernel/mm/lru_gen/enabled",
+             "/sys/module/dm_bufio/parameters/max_age_seconds",
+             "/sys/module/dm_verity/parameters/prefetch_cluster",
++            "/sys/module/lowmemorykiller/parameters/adj",
++            "/sys/module/lowmemorykiller/parameters/minfree",
+             "/sys/power/autosleep",
+             "/sys/power/state",
+             "/sys/power/sync_on_suspend",
+@@ -903,19 +928,13 @@
+             "/sys/power/wake_unlock",
+             "/sys/power/wakeup_count",
+     };
+-    if (std::find(std::begin(kHostKernelControls), std::end(kHostKernelControls), path) ==
+-        std::end(kHostKernelControls)) {
++    if (!IsHostTracingPath(path) && path != "/sys/kernel/debug" &&
++        std::find(std::begin(kHostKernelControls), std::end(kHostKernelControls), path) ==
++                std::end(kHostKernelControls)) {
+         return false;
+     }
+
+-    const char* container = getenv("ROYD_CONTAINER");
+-    if (container == nullptr || strcmp(container, "1") != 0) {
+-        return false;
+-    }
+-    const int saved_errno = errno;
+-    const bool skip = access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT;
+-    errno = saved_errno;
+-    return skip;
++    return IsRoydContainerWithoutSelinux();
+ }
+
+
+@@ -1103,6 +1122,10 @@
+
+     int ret = 0;
+     for (const auto& path : paths) {
++        if ((IsHostTracingPath(path) || path == "/sys/kernel/debug") &&
++            IsRoydContainerWithoutSelinux()) {
++            continue;
++        }
+         if (selinux_android_restorecon(path.c_str(), flag) < 0) {
+             ret = errno;
+         }
