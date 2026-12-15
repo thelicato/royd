@@ -5,6 +5,7 @@ directory="$root/android/patches/android-16.0.0_r4"
 initial="$directory/0001-init-preserve-host-kernel-controls.patch"
 input="$directory/0012-init-leave-shared-tracing-and-lowmemory-controls-alone.patch"
 metadata="$directory/0019-init-preserve-host-procfs-and-device-metadata.patch"
+direct="$directory/0021-init-leave-shared-aslr-and-loop-setup-to-host.patch"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -117,4 +118,16 @@ grep -Fq '+    if (IsHostTracingPath(options->target) && IsRoydContainerWithoutS
 grep -Fq '+        if ((IsHostTracingPath(path) || path == "/sys/kernel/debug") &&' "$input"
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$tmp/init.cpp" -o "$tmp/init"
 "$tmp/init"
-printf '%s\n' 'Android 16 init tracing, pstore and shared metadata isolation contracts passed'
+# Verify that each direct guard precedes the stock action body.
+awk '
+  /^-[^-]/ { exit 1 }
+  /^ Result<void> SetMmapRndBitsAction/ { action = "aslr"; next }
+  /^ static void InitExtraDevices/ { action = "loop"; next }
+  action != "" && /^\+    if \(IsRoydSelinuxUnavailable\(\)\) \{$/ { gate = 1 }
+  gate && action == "aslr" && /^\+        return \{\};$/ { guarded = 1 }
+  gate && action == "loop" && /^\+        return;$/ { guarded = 1 }
+  action == "aslr" && /^ \/\/ values are arch-dependent/ && guarded { aslr++; action = gate = guarded = "" }
+  action == "loop" && /^     if constexpr/ && guarded { loop++; action = gate = guarded = "" }
+  END { if (aslr != 1 || loop != 1) exit 1 }
+' "$direct"
+printf '%s\n' 'Android 16 init tracing, pstore, ASLR, loop and shared metadata isolation contracts passed'

@@ -44,6 +44,8 @@ Android 16's [GPU service](../android/patches/android-16.0.0_r4/0011-gpuservice-
 
 Android 16 [init skips tracefs and debugfs mounts](../android/patches/android-16.0.0_r4/0012-init-leave-shared-tracing-and-lowmemory-controls-alone.patch) under the same gate. It also leaves tracing controls and the legacy low-memory-killer controls alone when applying boot-time writes, ownership and mode changes.
 
+Android 16 [init inherits host ASLR policy and skips numbered loop preallocation](../android/patches/android-16.0.0_r4/0021-init-leave-shared-aslr-and-loop-setup-to-host.patch) under the container gate when libselinux reports disabled. APEX activation acquires free loop devices on demand.
+
 Android 16's [property service](../android/patches/android-16.0.0_r4/0013-init-handle-unavailable-property-peer-context.patch) uses an empty peer context when the host returns `ENOPROTOOPT` for the label lookup, the container gate applies, and libselinux reports disabled. Socket peer credentials, property permissions, type checks and persistence retain the platform behaviour.
 
 Android 16 [init starts services without SELinux labels](../android/patches/android-16.0.0_r4/0014-init-start-services-without-unavailable-selinux-labels.patch) under the same container gate when libselinux reports disabled. This covers service and socket labels and the vendor init subcontext. The usual UID, GID, mode and capability handling still applies.
