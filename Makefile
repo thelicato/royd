@@ -29,7 +29,7 @@
 .PHONY: android15-metadata-fsverity-container-test
 .PHONY: android15-legacy-cgroup-profile-container-test
 .PHONY: android15-statsd-container-test
-.PHONY: android15-memory-events-container-test
+.PHONY: android15-memory-events-container-test android16-memory-isolation-test
 .PHONY: android15-task-persister-container-test
 .PHONY: android15-host-power-container-test android16-system-suspend-container-test
 .PHONY: android15-init-host-controls-test android16-init-host-controls-test android16-init-sysrq-container-test
@@ -617,6 +617,9 @@ android15-statsd-container-test:
 
 android15-memory-events-container-test:
 	./android/scripts/android15-memory-events-container-test.sh
+
+android16-memory-isolation-test:
+	./android/scripts/android16-memory-isolation-test.sh
 
 android15-task-persister-container-test:
 	./android/scripts/android15-task-persister-container-test.sh

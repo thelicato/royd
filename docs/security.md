@@ -38,6 +38,8 @@ Android 16 [disables Binder freezing](../android/patches/android-16.0.0_r4/0008-
 
 Android 16 [keeps UID CPU-stat cleanup local](../android/patches/android-16.0.0_r4/0009-framework-keep-container-uid-cpu-cleanup-local.patch) under the same gate. The framework retires its own history and preserves independent BPF accounting while leaving the host's legacy UID counters alone.
 
+Android 16's [memory-pressure handling](../android/patches/android-16.0.0_r4/0010-memory-keep-container-pressure-handling-local.patch) skips host-global OOM and reclaim event collection under the same gate. The low-memory daemon uses its existing vmstat fallback and independent PSI monitoring. It leaves the host's legacy kernel low-memory-killer controls alone.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

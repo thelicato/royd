@@ -1,0 +1,112 @@
+diff --git a/frameworks/base/services/core/java/com/android/server/am/OomConnection.java b/frameworks/base/services/core/java/com/android/server/am/OomConnection.java
+--- a/frameworks/base/services/core/java/com/android/server/am/OomConnection.java
++++ b/frameworks/base/services/core/java/com/android/server/am/OomConnection.java
+@@ -38,11 +38,16 @@
+
+     private final OomConnectionThread mOomConnectionThread;
+
++    private static native boolean isHostOomTracingDisabled();
+     private static native OomKillRecord[] waitOom();
+
+     public OomConnection(OomConnectionListener listener) {
+         mOomListener = listener;
+         mOomConnectionThread = new OomConnectionThread();
++        if (isHostOomTracingDisabled()) {
++            Slog.i(TAG, "ROYD: not starting host-global OOM event listener");
++            return;
++        }
+         mOomConnectionThread.start();
+     }
+
+diff --git a/frameworks/base/services/core/jni/com_android_server_am_OomConnection.cpp b/frameworks/base/services/core/jni/com_android_server_am_OomConnection.cpp
+--- a/frameworks/base/services/core/jni/com_android_server_am_OomConnection.cpp
++++ b/frameworks/base/services/core/jni/com_android_server_am_OomConnection.cpp
+@@ -16,6 +16,12 @@
+
+ #define LOG_TAG "OomConnection"
+
++#include <cerrno>
++#include <cstdlib>
++#include <cstring>
++#include <memory>
++#include <unistd.h>
++
+ #include <core_jni_helpers.h>
+ #include <jni.h>
+ #include <memevents/memevents.h>
+@@ -30,7 +36,20 @@
+     jmethodID ctor;
+ } sOomKillRecordInfo;
+
+-static MemEventListener memevent_listener(MemEventClient::AMS);
++static std::unique_ptr<MemEventListener> createMemEventListener() {
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container != nullptr && strcmp(container, "1") == 0 &&
++        access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT) {
++        return nullptr;
++    }
++    return std::make_unique<MemEventListener>(MemEventClient::AMS);
++}
++
++static const auto sMemEventListener = createMemEventListener();
++
++static jboolean android_server_am_OomConnection_isHostOomTracingDisabled(JNIEnv*, jclass) {
++    return sMemEventListener == nullptr;
++}
+
+ /**
+  * Initialize listening and waiting for new out-of-memory (OOM) events to occur.
+@@ -44,6 +63,11 @@
+  * @throws java.lang.RuntimeException
+  */
+ static jobjectArray android_server_am_OomConnection_waitOom(JNIEnv* env, jobject) {
++    if (!sMemEventListener) {
++        jniThrowRuntimeException(env, "Host-global OOM tracing is unavailable in royd containers");
++        return nullptr;
++    }
++    auto& memevent_listener = *sMemEventListener;
+     if (!memevent_listener.ok()) {
+         memevent_listener.deregisterAllEvents();
+         jniThrowRuntimeException(env, "Failed to initialize memevents listener");
+@@ -109,6 +133,8 @@
+
+ static const JNINativeMethod sOomConnectionMethods[] = {
+         /* name, signature, funcPtr */
++        {"isHostOomTracingDisabled", "()Z",
++         (void*)android_server_am_OomConnection_isHostOomTracingDisabled},
+         {"waitOom", "()[Landroid/os/OomKillRecord;",
+          (void*)android_server_am_OomConnection_waitOom},
+ };
+diff --git a/system/memory/lmkd/lmkd.cpp b/system/memory/lmkd/lmkd.cpp
+--- a/system/memory/lmkd/lmkd.cpp
++++ b/system/memory/lmkd/lmkd.cpp
+@@ -3500,7 +3500,18 @@
+     }
+ }
+
++static bool isRoydContainerWithoutSelinux() {
++    const char* container = getenv("ROYD_CONTAINER");
++    return container != nullptr && strcmp(container, "1") == 0 &&
++           access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT;
++}
++
+ static bool init_memevent_listener_monitoring() {
++    if (isRoydContainerWithoutSelinux()) {
++        ALOGI("ROYD: using vmstat fallback without host-global memory-event tracing");
++        return false;
++    }
++
+     static struct event_handler_info direct_reclaim_poll_hinfo = {0,
+                                                                   memevent_listener_notification};
+
+@@ -3849,7 +3860,9 @@
+     }
+     maxevents++;
+
+-    has_inkernel_module = !access(INKERNEL_MINFREE_PATH, W_OK);
++    // The legacy module's memory thresholds and killer are host-global.
++    has_inkernel_module =
++            !isRoydContainerWithoutSelinux() && !access(INKERNEL_MINFREE_PATH, W_OK);
+     use_inkernel_interface = has_inkernel_module;
+
+     if (use_inkernel_interface) {

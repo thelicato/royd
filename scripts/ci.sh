@@ -71,6 +71,7 @@ run ./android/scripts/android15-metadata-fsverity-container-test.sh
 run ./android/scripts/android15-legacy-cgroup-profile-container-test.sh
 run ./android/scripts/android15-statsd-container-test.sh
 run ./android/scripts/android15-memory-events-container-test.sh
+run ./android/scripts/android16-memory-isolation-test.sh
 run ./android/scripts/android15-task-persister-container-test.sh
 run ./android/scripts/android15-host-power-container-test.sh
 run ./android/scripts/init-host-controls-test.sh 15
