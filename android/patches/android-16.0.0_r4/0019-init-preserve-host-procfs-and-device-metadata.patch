@@ -1,0 +1,89 @@
+diff --git a/system/core/init/builtins.cpp b/system/core/init/builtins.cpp
+--- a/system/core/init/builtins.cpp
++++ b/system/core/init/builtins.cpp
+@@ -500,6 +500,11 @@
+
+ /* mount <type> <device> <path> <flags ...> <options> */
+ static Result<void> do_mount(const BuiltinArguments& args) {
++    if (args[1] == "pstore" && args[3] == "/sys/fs/pstore" &&
++        IsRoydContainerWithoutSelinux()) {
++        LOG(INFO) << "ROYD: skipping shared kernel pstore mount";
++        return {};
++    }
+     if ((args[1] == "tracefs" || args[1] == "debugfs") && IsRoydContainerWithoutSelinux()) {
+         LOG(INFO) << "ROYD: skipping shared kernel tracing filesystem mount";
+         return {};
+@@ -887,7 +892,15 @@
+ // the stock builtin paths, including procfs controls owned by a namespace.
+ static bool ShouldSkipRoydHostKernelControl(std::string_view path) {
+     static constexpr std::string_view kHostKernelControls[] = {
++            "/proc/allocinfo",
++            "/proc/bootconfig",
++            "/proc/cmdline",
+             "/proc/cpu/alignment",
++            "/proc/kmsg",
++            "/proc/last_kmsg",
++            "/proc/pagetypeinfo",
++            "/proc/pressure/memory",
++            "/proc/slabinfo",
+             "/proc/sys/abi/swp",
+             "/proc/sys/kernel/hung_task_check_count",
+             "/proc/sys/kernel/hung_task_panic",
+@@ -916,11 +929,57 @@
+             "/proc/sys/vm/overcommit_memory",
+             "/proc/sys/vm/watermark_boost_factor",
+             "/proc/sysrq-trigger",
++            "/proc/vmallocinfo",
++            "/sys/block/zram0/idle",
++            "/sys/block/zram0/writeback",
++            "/sys/class/leds/blue/brightness",
++            "/sys/class/leds/button-backlight/brightness",
++            "/sys/class/leds/green/brightness",
++            "/sys/class/leds/jogball-backlight/brightness",
++            "/sys/class/leds/keyboard-backlight/brightness",
++            "/sys/class/leds/lcd-backlight/brightness",
++            "/sys/class/leds/red/brightness",
++            "/sys/class/leds/red/device/blink",
++            "/sys/class/leds/red/device/grpfreq",
++            "/sys/class/leds/red/device/grppwm",
++            "/sys/class/leds/vibrator/activate",
++            "/sys/class/leds/vibrator/brightness",
++            "/sys/class/leds/vibrator/duration",
++            "/sys/class/leds/vibrator/state",
++            "/sys/class/leds/vibrator/trigger",
++            "/sys/class/timed_output/vibrator/enable",
++            "/sys/devices/system/cpu/cpufreq/interactive/above_hispeed_delay",
++            "/sys/devices/system/cpu/cpufreq/interactive/boost",
++            "/sys/devices/system/cpu/cpufreq/interactive/boostpulse",
++            "/sys/devices/system/cpu/cpufreq/interactive/boostpulse_duration",
++            "/sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load",
++            "/sys/devices/system/cpu/cpufreq/interactive/hispeed_freq",
++            "/sys/devices/system/cpu/cpufreq/interactive/input_boost",
++            "/sys/devices/system/cpu/cpufreq/interactive/io_is_busy",
++            "/sys/devices/system/cpu/cpufreq/interactive/min_sample_time",
++            "/sys/devices/system/cpu/cpufreq/interactive/target_loads",
++            "/sys/devices/system/cpu/cpufreq/interactive/timer_rate",
++            "/sys/devices/system/cpu/cpufreq/interactive/timer_slack",
++            "/sys/firmware/acpi/tables",
++            "/sys/firmware/acpi/tables/BERT",
++            "/sys/firmware/acpi/tables/data/BERT",
++            "/sys/fs/pstore",
++            "/sys/fs/pstore/console-ramoops",
++            "/sys/fs/pstore/console-ramoops-0",
++            "/sys/fs/pstore/pmsg-ramoops-0",
++            "/sys/fs/selinux/policy",
++            "/sys/kernel/ipv4/tcp_rmem_def",
++            "/sys/kernel/ipv4/tcp_rmem_max",
++            "/sys/kernel/ipv4/tcp_rmem_min",
++            "/sys/kernel/ipv4/tcp_wmem_def",
++            "/sys/kernel/ipv4/tcp_wmem_max",
++            "/sys/kernel/ipv4/tcp_wmem_min",
+             "/sys/kernel/mm/lru_gen/enabled",
+             "/sys/module/dm_bufio/parameters/max_age_seconds",
+             "/sys/module/dm_verity/parameters/prefetch_cluster",
+             "/sys/module/lowmemorykiller/parameters/adj",
+             "/sys/module/lowmemorykiller/parameters/minfree",
++            "/sys/module/sco/parameters/disable_esco",
+             "/sys/power/autosleep",
+             "/sys/power/state",
+             "/sys/power/sync_on_suspend",

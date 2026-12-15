@@ -4,6 +4,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 directory="$root/android/patches/android-16.0.0_r4"
 initial="$directory/0001-init-preserve-host-kernel-controls.patch"
 input="$directory/0012-init-leave-shared-tracing-and-lowmemory-controls-alone.patch"
+metadata="$directory/0019-init-preserve-host-procfs-and-device-metadata.patch"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -48,6 +49,7 @@ awk '
   copy { print substr($0, 2) }
 ' "$initial" >>"$tmp/init.cpp"
 sed -n 's/^+\(.*"\/sys\/module\/lowmemorykiller\/parameters\/.*\)/\1/p' "$input" >>"$tmp/init.cpp"
+awk '/^\+ *"\/(proc|sys)\// { print substr($0, 2) }' "$metadata" >>"$tmp/init.cpp"
 printf '    };\n' >>"$tmp/init.cpp"
 awk '
   /^\+    if \(!IsHostTracingPath\(path\)/ { copy = 1 }
@@ -55,6 +57,11 @@ awk '
   copy && /^ }/ { exit }
 ' "$input" >>"$tmp/init.cpp"
 printf 'static bool stockMount(const std::string_view* args) {\n' >>"$tmp/init.cpp"
+awk '
+  /^\+    if \(args\[1\] == "pstore"/ { copy = 1 }
+  copy && !/^\+/ { exit }
+  copy { print substr($0, 2) }
+' "$metadata" >>"$tmp/init.cpp"
 awk '
   /^\+    if \(\(args\[1\] == "tracefs"/ { copy = 1 }
   copy && !/^\+/ { exit }
@@ -69,11 +76,15 @@ int main() {
         "/sys/kernel/tracing", "/sys/kernel/tracing/instances/bootreceiver",
         "/sys/kernel/tracing/instances/bootreceiver/events/error_report/error_report_end/enable",
         "/sys/module/lowmemorykiller/parameters/adj", "/sys/module/lowmemorykiller/parameters/minfree",
-        "/proc/sys/kernel/modprobe",
+        "/proc/sys/kernel/modprobe", "/proc/pressure/memory", "/proc/cmdline",
+        "/proc/allocinfo", "/proc/kmsg", "/sys/fs/pstore/console-ramoops",
+        "/sys/block/zram0/writeback", "/sys/firmware/acpi/tables",
+        "/sys/class/leds/vibrator/trigger",
     };
     const char* local[] = {
         "/sys/kernel/tracing_other", "/sys/kernel/debug/tracing_other/enable",
         "/sys/module/lowmemorykiller/parameters/other", "/proc/sys/net/ipv4/ping_group_range",
+        "/proc/pressure/cpu", "/sys/fs/pstore-extra", "/sys/block/zram1/writeback",
     };
     for (const char* value : {static_cast<const char*>(nullptr), "", "0", "01", "1", "1 "}) {
         marker = value;
@@ -93,7 +104,11 @@ int main() {
                 const bool tracing = fs == "tracefs" || fs == "debugfs";
                 assert(stockMount(args) == !(gated && tracing));
             }
-            assert(probes == marked * 11);
+            const std::string_view pstore[] = {"mount", "pstore", "pstore", "/sys/fs/pstore"};
+            const std::string_view other[] = {"mount", "pstore", "pstore", "/other"};
+            assert(stockMount(pstore) == !gated);
+            assert(stockMount(other));
+            assert(probes == marked * 20);
         }
     }
 }
@@ -102,4 +117,4 @@ grep -Fq '+    if (IsHostTracingPath(options->target) && IsRoydContainerWithoutS
 grep -Fq '+        if ((IsHostTracingPath(path) || path == "/sys/kernel/debug") &&' "$input"
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$tmp/init.cpp" -o "$tmp/init"
 "$tmp/init"
-printf '%s\n' 'Android 16 init tracing mount and shared-control isolation contracts passed'
+printf '%s\n' 'Android 16 init tracing, pstore and shared metadata isolation contracts passed'
