@@ -33,7 +33,7 @@
 .PHONY: android15-task-persister-container-test
 .PHONY: android15-host-power-container-test android16-system-suspend-container-test
 .PHONY: android15-init-host-controls-test android16-init-host-controls-test android16-init-sysrq-container-test
-.PHONY: android16-init-tracing-isolation-test android16-init-service-labels-test android16-ueventd-coldboot-test
+.PHONY: android16-init-tracing-isolation-test android16-init-service-labels-test android16-ueventd-coldboot-test android16-apex-block-devices-test
 .PHONY: android15-framework-readiness-container-test
 .PHONY: android15-settings-hardware-container-test
 .PHONY: android15-settings-emergency-test android15-settings-search-container-test android15-settings-service-container-test android15-settings-hearing-aid-container-test
@@ -651,6 +651,9 @@ android16-init-service-labels-test:
 
 android16-ueventd-coldboot-test:
 	./android/scripts/android16-ueventd-coldboot-test.sh
+
+android16-apex-block-devices-test:
+	./android/scripts/android16-apex-block-devices-test.sh
 
 android15-framework-readiness-container-test:
 	./android/scripts/android15-framework-readiness-container-test.sh

@@ -82,6 +82,8 @@ to verify that older releases select the legacy builder and newer releases selec
 
 Each Android version uses separate local artefacts under `.work`, including source trees, resolved manifests, runtime archives, and profile stamps. Switching versions therefore cannot silently reuse another version's source tree or OCI archive.
 
+The experimental Android 16 image uses preinstalled, uncompressed APEX packages. APEX activation on a shared kernel uses on-demand loop devices and retains package verification. Data APEX activation that requires a device-mapper target is unavailable.
+
 ## Image tags
 
 Canonical OCI tags include the pinned AOSP release, profile, and architecture. Development aliases include the Android version when it is not the default.
