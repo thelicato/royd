@@ -46,6 +46,8 @@ Android 16 [init skips tracefs and debugfs mounts](../android/patches/android-16
 
 Android 16's [property service](../android/patches/android-16.0.0_r4/0013-init-handle-unavailable-property-peer-context.patch) uses an empty peer context when the host returns `ENOPROTOOPT` for the label lookup, the container gate applies, and libselinux reports disabled. Socket peer credentials, property permissions, type checks and persistence retain the platform behaviour.
 
+Android 16 [init starts services without SELinux labels](../android/patches/android-16.0.0_r4/0014-init-start-services-without-unavailable-selinux-labels.patch) under the same container gate when libselinux reports disabled. This covers service and socket labels and the vendor init subcontext. The usual UID, GID, mode and capability handling still applies.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

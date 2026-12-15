@@ -1,0 +1,98 @@
+diff --git a/system/core/init/util.cpp b/system/core/init/util.cpp
+--- a/system/core/init/util.cpp
++++ b/system/core/init/util.cpp
+@@ -43,6 +43,7 @@
+ #include <android-base/unique_fd.h>
+ #include <cutils/sockets.h>
+ #include <selinux/android.h>
++#include <selinux/selinux.h>
+
+ #if defined(__ANDROID__)
+ #include <fs_mgr.h>
+@@ -69,6 +70,18 @@
+ const std::string kDataDirPrefix("/data/");
+
+ void (*trigger_shutdown)(const std::string& command) = nullptr;
++
++bool IsRoydSelinuxUnavailable() {
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || strcmp(container, "1") != 0) {
++        return false;
++    }
++    const int saved_errno = errno;
++    const bool unavailable = access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT &&
++                             is_selinux_enabled() == 0;
++    errno = saved_errno;
++    return unavailable;
++}
+
+ // DecodeUid() - decodes and returns the given string, which can be either the
+ // numeric or name representation, into the integer uid or gid.
+@@ -95,7 +108,8 @@
+  */
+ Result<int> CreateSocket(const std::string& name, int type, bool passcred, bool should_listen,
+                          mode_t perm, uid_t uid, gid_t gid, const std::string& socketcon) {
+-    if (!socketcon.empty()) {
++    const bool label_socket = !socketcon.empty() && !IsRoydSelinuxUnavailable();
++    if (label_socket) {
+         if (setsockcreatecon(socketcon.c_str()) == -1) {
+             return ErrnoError() << "setsockcreatecon(\"" << socketcon << "\") failed";
+         }
+@@ -106,7 +120,7 @@
+         return ErrnoError() << "Failed to open socket '" << name << "'";
+     }
+
+-    if (!socketcon.empty()) setsockcreatecon(nullptr);
++    if (label_socket) setsockcreatecon(nullptr);
+
+     struct sockaddr_un addr;
+     memset(&addr, 0 , sizeof(addr));
+diff --git a/system/core/init/util.h b/system/core/init/util.h
+--- a/system/core/init/util.h
++++ b/system/core/init/util.h
+@@ -43,6 +43,8 @@
+ static const char kColdBootDoneProp[] = "ro.cold_boot_done";
+
+ extern void (*trigger_shutdown)(const std::string& command);
++
++bool IsRoydSelinuxUnavailable();
+
+ Result<int> CreateSocket(const std::string& name, int type, bool passcred, bool should_listen,
+                          mode_t perm, uid_t uid, gid_t gid, const std::string& socketcon);
+diff --git a/system/core/init/service.cpp b/system/core/init/service.cpp
+--- a/system/core/init/service.cpp
++++ b/system/core/init/service.cpp
+@@ -240,7 +240,7 @@
+         LOG(FATAL) << "cannot set attribute for " << name_ << ": " << result.error();
+     }
+
+-    if (!seclabel_.empty()) {
++    if (!seclabel_.empty() && !IsRoydSelinuxUnavailable()) {
+         if (setexeccon(seclabel_.c_str()) < 0) {
+             PLOG(FATAL) << "cannot setexeccon('" << seclabel_ << "') for " << name_;
+         }
+@@ -650,7 +650,10 @@
+     }
+
+     std::string scon;
+-    if (!seclabel_.empty()) {
++    if (IsRoydSelinuxUnavailable()) {
++        // Leave the socket context empty when the host has no SELinux labels.
++        scon.clear();
++    } else if (!seclabel_.empty()) {
+         scon = seclabel_;
+     } else {
+         auto result = ComputeContextFromExecutable(args_[0]);
+diff --git a/system/core/init/subcontext.cpp b/system/core/init/subcontext.cpp
+--- a/system/core/init/subcontext.cpp
++++ b/system/core/init/subcontext.cpp
+@@ -350,6 +350,9 @@
+ }
+
+ void InitializeSubcontext() {
++    if (IsRoydSelinuxUnavailable()) {
++        return;
++    }
+     if (IsMicrodroid()) {
+         LOG(INFO) << "Not using subcontext for microdroid";
+         return;
