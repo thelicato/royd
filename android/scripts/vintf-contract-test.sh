@@ -95,6 +95,7 @@ grep -Fxq 'PRODUCT_PACKAGES += android.hardware.power-service.example' "$work/ve
 # those declarations out of royd's central device manifest.
 grep -Fxq 'PRODUCT_PACKAGES += com.android.hardware.audio' "$work/vendor/royd/audio/aosp-aidl.mk" || \
   fail 'Android 15 product does not install the module-owned AIDL Audio VINTF fragment'
+cmp "$android_dir/royd/vendor/royd/audio/aosp-aidl.mk" "$work/vendor/royd/audio/aosp-aidl.mk"
 ! grep -Fq '<name>android.hardware.audio.' "$manifest" || \
   fail 'Android 15 central device manifest duplicates the Audio APEX declarations'
 # The AOSP software KeyMint reference module owns its early-HAL init rule,
@@ -142,6 +143,10 @@ grep -Fxq '$(call inherit-product, vendor/royd/audio/aosp-aidl.mk)' "$work/vendo
   fail 'Android 16 product omits the AIDL audio configuration'
 grep -Fxq 'PRODUCT_PACKAGES += com.android.hardware.audio' "$work/vendor/royd/audio/aosp-aidl.mk" || \
   fail 'Android 16 product omits the module-owned audio APEX'
+grep -Fq 'PRODUCT_PRODUCT_PROPERTIES +=' "$work/vendor/royd/audio/aosp-aidl.mk" || \
+  fail 'Android 16 audio properties must be owned by the product partition'
+! grep -Fq 'PRODUCT_SYSTEM_PROPERTIES +=' "$work/vendor/royd/audio/aosp-aidl.mk" || \
+  fail 'Android 16 audio configuration adds properties to the generic system partition'
 # Android 16 uses the nonsecure implementation and its module-owned fragments.
 grep -Fxq 'PRODUCT_PACKAGES += android.hardware.security.keymint-service.nonsecure' \
   "$work/vendor/royd/version.mk" || fail 'Android 16 product omits its software KeyMint service'

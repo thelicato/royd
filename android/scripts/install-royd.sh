@@ -34,6 +34,7 @@ graphics_mapper=${ANDROID_GRAPHICS_MAPPER:-}
 health_service=${ANDROID_HEALTH_SERVICE:-}
 power_service=${ANDROID_POWER_SERVICE:-}
 audio_service=${ANDROID_AUDIO_SERVICE:-}
+audio_property_partition=${ANDROID_AUDIO_PROPERTY_PARTITION:-system}
 keymint_service=${ANDROID_KEYMINT_SERVICE:-}
 codec2_hal=${ANDROID_CODEC2_HAL:-}
 app_widgets=${ANDROID_APP_WIDGETS:-0}
@@ -93,6 +94,10 @@ esac
 case "$audio_service" in
   ''|com.android.hardware.audio) ;;
   *) fail "unsupported Android audio service: $audio_service" ;;
+esac
+case "$audio_property_partition" in
+  system|product) ;;
+  *) fail "unsupported Android audio property partition: $audio_property_partition" ;;
 esac
 case "$keymint_service" in
   ''|android.hardware.security.keymint-service|android.hardware.security.keymint-service.nonsecure) ;;
@@ -186,6 +191,10 @@ if [ -n "$power_service" ]; then
   printf 'PRODUCT_PACKAGES += %s\n' "$power_service" >> "$vendor_dst/version.mk"
 fi
 if [ -n "$audio_service" ]; then
+  if [ "$audio_property_partition" = product ]; then
+    # The generic system image owns its system partition properties.
+    sed -i 's/^PRODUCT_SYSTEM_PROPERTIES +=/PRODUCT_PRODUCT_PROPERTIES +=/' "$vendor_dst/audio/aosp-aidl.mk"
+  fi
   printf 'ROYD_AUDIO_SERVICE := %s\n' "$audio_service" >> "$vendor_dst/version.mk"
   printf '$(call inherit-product, vendor/royd/audio/aosp-aidl.mk)\n' >> "$vendor_dst/version.mk"
 fi
