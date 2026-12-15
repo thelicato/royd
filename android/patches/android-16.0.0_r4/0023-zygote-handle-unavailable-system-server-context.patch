@@ -1,0 +1,40 @@
+diff --git a/frameworks/base/core/jni/com_android_internal_os_Zygote.cpp b/frameworks/base/core/jni/com_android_internal_os_Zygote.cpp
+--- a/frameworks/base/core/jni/com_android_internal_os_Zygote.cpp
++++ b/frameworks/base/core/jni/com_android_internal_os_Zygote.cpp
+@@ -73,6 +73,7 @@
+ #include <processgroup/sched_policy.h>
+ #include <seccomp_policy.h>
+ #include <selinux/android.h>
++#include <selinux/selinux.h>
+ #include <stats_socket.h>
+ #include <utils/String8.h>
+ #include <utils/Trace.h>
+@@ -132,6 +133,17 @@
+  * True if the app process is running in its mount namespace.
+  */
+ static bool gInAppMountNamespace = false;
++
++static bool IsRoydContainerWithoutSelinux() {
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || strcmp(container, "1") != 0) return false;
++
++    const int saved_errno = errno;
++    const bool disabled = access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT &&
++                          is_selinux_enabled() == 0;
++    errno = saved_errno;
++    return disabled;
++}
+
+ /**
+  * The maximum number of characters (not including a null terminator) that a
+@@ -2172,7 +2184,9 @@
+
+         // TODO(b/117874058): Remove hardcoded label here.
+         static const char* kSystemServerLabel = "u:r:system_server:s0";
+-        if (selinux_android_setcon(kSystemServerLabel) != 0) {
++        if (IsRoydContainerWithoutSelinux()) {
++            ALOGI("ROYD: system_server is starting without a kernel SELinux context");
++        } else if (selinux_android_setcon(kSystemServerLabel) != 0) {
+             fail_fn(CREATE_ERROR("selinux_android_setcon(%s)", kSystemServerLabel));
+         }
+     }
