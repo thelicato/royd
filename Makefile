@@ -10,7 +10,7 @@
 .PHONY: android15-netd-iptables-container-test
 .PHONY: android15-clat-bpf-container-test
 .PHONY: android15-network-stats-rcu-container-test
-.PHONY: android15-init-stdio-container-test
+.PHONY: android15-init-stdio-container-test android16-init-stdio-container-test
 .PHONY: android15-oci-network-route-test
 .PHONY: android15-cgroup-v2-container-test
 .PHONY: android15-cgroup-delegation-container-test android16-cgroup-delegation-test android16-servicemanager-container-test
@@ -564,6 +564,9 @@ android15-packet-rcu-container-test:
 
 android15-init-stdio-container-test:
 	./android/scripts/android15-init-stdio-container-test.sh
+
+android16-init-stdio-container-test:
+	./android/scripts/android16-init-stdio-container-test.sh
 
 android15-cgroup-v2-container-test:
 	./android/scripts/android15-cgroup-v2-container-test.sh

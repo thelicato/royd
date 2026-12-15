@@ -1,0 +1,39 @@
+diff --git a/system/core/init/util.cpp b/system/core/init/util.cpp
+--- a/system/core/init/util.cpp
++++ b/system/core/init/util.cpp
+@@ -665,20 +665,31 @@
+ // SetStdioToDevNull() must be called again in second stage init.
+ void SetStdioToDevNull(char** argv) {
+-    // Make stdin/stdout/stderr all point to /dev/null.
++    const bool preserve_output = IsRoydSelinuxUnavailable();
++    // Container helpers use the OCI streams inherited by PID 1.
+     int fd = open("/dev/null", O_RDWR);  // NOLINT(android-cloexec-open)
+     if (fd == -1) {
+         int saved_errno = errno;
+-        android::base::InitLogging(argv, &android::base::KernelLogger, InitAborter);
++        android::base::InitLogging(argv,
++                                   preserve_output ? &android::base::StderrLogger
++                                                   : &android::base::KernelLogger,
++                                   InitAborter);
+         errno = saved_errno;
+         PLOG(FATAL) << "Couldn't open /dev/null";
+     }
+     dup2(fd, STDIN_FILENO);
+-    dup2(fd, STDOUT_FILENO);
+-    dup2(fd, STDERR_FILENO);
++    if (!preserve_output) {
++        dup2(fd, STDOUT_FILENO);
++        dup2(fd, STDERR_FILENO);
++    }
+     if (fd > STDERR_FILENO) close(fd);
+ }
+
+ void InitKernelLogging(char** argv) {
+     SetFatalRebootTarget();
++    if (IsRoydSelinuxUnavailable()) {
++        android::base::InitLogging(argv, &android::base::StderrLogger, InitAborter);
++        LOG(INFO) << "ROYD: routing init diagnostics to container stderr";
++        return;
++    }
+     android::base::InitLogging(argv, &android::base::KernelLogger, InitAborter);
+ }
