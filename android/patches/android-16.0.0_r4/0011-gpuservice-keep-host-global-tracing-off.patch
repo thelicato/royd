@@ -57,8 +57,7 @@ diff --git a/frameworks/native/services/gpuservice/GpuService.cpp b/frameworks/n
      });
  };
 
-@@ -228,16 +249,24 @@
-             dumpGameDriverInfo(&result);
+@@ -229,15 +250,23 @@
              result.append("\n");
          }
          if (dumpAll || dumpMem) {
