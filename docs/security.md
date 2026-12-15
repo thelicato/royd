@@ -44,6 +44,8 @@ Android 16's [GPU service](../android/patches/android-16.0.0_r4/0011-gpuservice-
 
 Android 16 [init skips tracefs and debugfs mounts](../android/patches/android-16.0.0_r4/0012-init-leave-shared-tracing-and-lowmemory-controls-alone.patch) under the same gate. It also leaves tracing controls and the legacy low-memory-killer controls alone when applying boot-time writes, ownership and mode changes.
 
+Android 16's [property service](../android/patches/android-16.0.0_r4/0013-init-handle-unavailable-property-peer-context.patch) uses an empty peer context when the host returns `ENOPROTOOPT` for the label lookup, the container gate applies, and libselinux reports disabled. Socket peer credentials, property permissions, type checks and persistence retain the platform behaviour.
+
 ## Experimental exact-capability mode
 
 The experimental profile is repository-owned and versioned. The current profile ID is:

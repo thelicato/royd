@@ -5,7 +5,12 @@ import resource
 import subprocess
 import sys
 
-root, temporary = map(Path, sys.argv[1:])
+root, temporary = map(Path, sys.argv[1:3])
+version = sys.argv[3] if len(sys.argv) > 3 else '15'
+patches = {
+    '15': 'android-15.0.0_r36/0093-init-handle-unavailable-property-peer-context.patch',
+    '16': 'android-16.0.0_r4/0013-init-handle-unavailable-property-peer-context.patch',
+}
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 relative = Path('system/core/init/property_service.cpp')
 source = temporary / relative
@@ -14,7 +19,7 @@ source.parent.mkdir(parents=True)
 stock = (root / 'android/tests/fixtures/android15/PropertyService.cpp').read_text()
 source.write_text(stock)
 subprocess.run(['patch', '--fuzz=0', '-s', '-p1', '-d', str(temporary)],
-               input=(root / 'android/patches/android-15.0.0_r36/0093-init-handle-unavailable-property-peer-context.patch').read_text(),
+               input=(root / 'android/patches' / patches[version]).read_text(),
                text=True, check=True)
 patched = source.read_text()
 
@@ -37,10 +42,18 @@ unchanged = ['static bool CheckMacPerms(', 'uint32_t CheckPermissions(',
              'static std::optional<uint32_t> PropertySet(',
              'bool CheckControlPropertyPerms(', 'std::optional<uint32_t> HandlePropertySet(',
              'static void handle_property_set_fd(']
-if os.environ.get('ROYD_ANDROID15_PROPERTY_PEER_SOURCE'):
-    applied = (Path(os.environ['ROYD_ANDROID15_PROPERTY_PEER_SOURCE']) / relative).read_text()
-    for method in [signature, *unchanged]:
-        assert block(applied, method) == block(patched, method), method
+actual_root = os.environ.get(f'ROYD_ANDROID{version}_PROPERTY_PEER_SOURCE')
+if actual_root:
+    applied = (Path(actual_root) / relative).read_text()
+    assert block(applied, signature) == block(patched, signature)
+    if version == '16':
+        project = Path(actual_root) / 'system/core'
+        original = subprocess.check_output(
+            ['git', '-C', str(project), 'show', 'HEAD:init/property_service.cpp'], text=True)
+        assert applied.replace(block(applied, signature), block(original, signature)) == original
+    else:
+        for method in unchanged:
+            assert block(applied, method) == block(patched, method), method
 
 harness = r'''
 #include <atomic>
