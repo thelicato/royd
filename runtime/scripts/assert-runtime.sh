@@ -145,13 +145,24 @@ if [ "$sdk" = 36 ]; then
   fi
   assert_property init.svc.vendor.power-default running
   assert_property init.svc.netd running
+  assert_property init.svc.keystore2 running
+  if ! docker exec "$container" sh -c '
+    for protector in /data/system_de/0/spblob/*.spblob; do
+      test ! -s "$protector" || exit 0
+    done
+    exit 1
+  '; then
+    printf 'error: Android 16 user 0 has no persisted synthetic-password protector in %s\n' "$container" >&2
+    exit 1
+  fi
   for required_map in maps/system.package.map boot/system.val; do
     if ! docker exec "$container" test -s "/metadata/aconfig/$required_map"; then
       printf 'error: Android 16 aconfig storage is missing %s in %s\n' "$required_map" "$container" >&2
       exit 1
     fi
   done
-  for required_service in android.hardware.power.IPower/default performance_hint netd netstats; do
+  for required_service in android.hardware.power.IPower/default performance_hint netd netstats \
+      android.system.keystore2.IKeystoreService/default; do
     if ! service_status=$(docker exec "$container" service check "$required_service") ||
         [ "$service_status" != "Service $required_service: found" ]; then
       printf 'error: Android 16 required service %s is unavailable in %s\n' "$required_service" "$container" >&2

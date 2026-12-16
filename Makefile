@@ -515,6 +515,10 @@ android16-system-suspend-container-test:
 android15-keystore2-container-test:
 	./android/scripts/android15-keystore2-container-test.sh
 
+.PHONY: android16-keystore2-container-test
+android16-keystore2-container-test:
+	python3 ./android/scripts/android16-keystore2-container-test.py
+
 android15-zygote-app-data-container-test:
 	./android/scripts/android15-zygote-app-data-container-test.sh
 

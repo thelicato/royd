@@ -111,6 +111,7 @@ case "$1" in
           ;;
         init.svc.royd-logcat|init.svc.adbd) value=running ;;
         init.svc.vendor.power-default) value=running ;;
+        init.svc.keystore2) printf '%s\n' running ;;
         init.svc.netd)
           [ "${MOCK_BAD_NETD:-0}" = 1 ] && value=restarting || value=running
           ;;
@@ -312,7 +313,8 @@ case "$1" in
           ;;
         jobscheduler|uimode|activity|sensor_privacy|media.audio_flinger|media.audio_policy|stats|gpu|\
         suspend_control|suspend_control_internal|android.system.suspend.ISystemSuspend/default|\
-        android.hardware.power.IPower/default|performance_hint|netd|netstats)
+        android.hardware.power.IPower/default|performance_hint|netd|netstats|\
+        android.system.keystore2.IKeystoreService/default)
           [ "${MOCK_BAD_REQUIRED_SERVICE:-}" = "$3" ] && \
             printf 'Service %s: not found\n' "$3" || \
             printf 'Service %s: found\n' "$3"
@@ -328,6 +330,9 @@ case "$1" in
     fi
     if [ "$1" = sh ] && [ "$2" = -c ]; then
       case "$3" in
+        *'/data/system_de/0/spblob/*.spblob'*)
+          [ "${MOCK_MISSING_SP_PROTECTOR:-0}" = 0 ] || exit 1
+          ;;
         *royd-runtime-cgroup-test*)
           [ "${MOCK_BAD_CGROUP:-0}" != 1 ] || exit 1
           ;;
@@ -716,7 +721,14 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_MISSING_ACONFIG_FILE=/metadata/aconfig/boo
   exit 1
 fi
 grep -Fq 'Android 16 aconfig storage is missing boot/system.val' "$tmp/error"
-for service in android.hardware.power.IPower/default performance_hint netd netstats; do
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_MISSING_SP_PROTECTOR=1 \
+    "$script_dir/assert-runtime.sh" android16-missing-sp-protector >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted Android 16 without a persisted protector' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 user 0 has no persisted synthetic-password protector' "$tmp/error"
+for service in android.hardware.power.IPower/default performance_hint netd netstats \
+    android.system.keystore2.IKeystoreService/default; do
   if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_REQUIRED_SERVICE="$service" \
       "$script_dir/assert-runtime.sh" android16-missing-service >"$tmp/error" 2>&1; then
     printf 'error: runtime assertion accepted missing Android 16 service %s\n' "$service" >&2
