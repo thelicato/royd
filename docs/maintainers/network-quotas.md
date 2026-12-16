@@ -146,6 +146,8 @@ Java preflight must succeed before selector rotation; the post-swap barrier must
 
 Append-only `0068` keeps the helper compatible with the JNI module's SDK system-STL/header contract: C headers, public Android logging and a compiler atomic for the diagnostic-only marker, without adding C++ runtime dependencies. The focused test compiles the actual header without C++ standard-library headers; real Android JNI compilation remains an independent build gate.
 
+The experimental Android 16 image uses the same gated RCU backend and selector preflight. Its JNI method retains the Android 16 signed errno return contract.
+
 `make runtime-network-history-restart-test` seeds ordinary-UID HTTP, forces stock recorder persistence and compares exact canonical Ethernet buckets after Docker restart/recreation. Repeat in framework mode for SystemServer replacement. Restored reads precede app relaunch and explicit polling. Select the service-reported active APEX/legacy recorder directory and retain files, UID/access controls, native framework power tracing and full runtime evidence. This covers explicitly flushed local-bridge history only, without an unflushed crash/power-loss or upgrade guarantee. See [recorded-history durability](validation.md#recorded-uid-history-durability).
 
 ## Native UDP accounting

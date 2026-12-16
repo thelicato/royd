@@ -61,7 +61,8 @@ run ./android/scripts/android15-quota-readiness-container-test.sh
 run ./android/scripts/android15-network-policy-oci-stats-test.sh
 run ./android/scripts/android15-clat-bpf-container-test.sh
 run ./android/scripts/android15-network-stats-rcu-container-test.sh
-run ./android/scripts/android15-packet-rcu-container-test.sh
+run ./android/scripts/android-packet-rcu-container-test.sh 15
+run ./android/scripts/android-packet-rcu-container-test.sh 16
 run ./android/scripts/android15-init-stdio-container-test.sh
 run ./android/scripts/android16-init-stdio-container-test.sh
 run ./android/scripts/android15-oci-network-route-test.sh

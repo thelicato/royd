@@ -1,0 +1,109 @@
+diff --git a/packages/modules/Connectivity/service/src/com/android/server/BpfNetMaps.java b/packages/modules/Connectivity/service/src/com/android/server/BpfNetMaps.java
+--- a/packages/modules/Connectivity/service/src/com/android/server/BpfNetMaps.java
++++ b/packages/modules/Connectivity/service/src/com/android/server/BpfNetMaps.java
+@@ -827,6 +827,16 @@
+         }
+     }
+
++    private static boolean isRoydContainerWithoutSelinux() {
++        if (!"1".equals(System.getenv("ROYD_CONTAINER"))) return false;
++        try {
++            Os.stat("/sys/fs/selinux/enforce");
++            return false;
++        } catch (ErrnoException error) {
++            return error.errno == ENOENT;
++        }
++    }
++
+     /**
+      * Request netd to change the current active network stats map.
+      *
+@@ -837,6 +847,11 @@
+     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+     public void swapActiveStatsMap() {
+         throwIfPreT("swapActiveStatsMap is not available on pre-T devices");
++        if (isRoydContainerWithoutSelinux()) {
++            // Check the barrier before changing which map receives new data.
++            final int probeErr = mDeps.synchronizeKernelRCU();
++            maybeThrow(probeErr, "synchronizeKernelRCU probe failed");
++        }
+
+         try {
+             synchronized (sCurrentStatsMapConfigLock) {
+diff --git a/packages/modules/Connectivity/staticlibs/native/bpfmapjni/com_android_net_module_util_Bpf.cpp b/packages/modules/Connectivity/staticlibs/native/bpfmapjni/com_android_net_module_util_Bpf.cpp
+--- a/packages/modules/Connectivity/staticlibs/native/bpfmapjni/com_android_net_module_util_Bpf.cpp
++++ b/packages/modules/Connectivity/staticlibs/native/bpfmapjni/com_android_net_module_util_Bpf.cpp
+@@ -28,6 +28,7 @@
+ #include <android-base/unique_fd.h>
+ #include "BpfSyscallWrappers.h"
+ #include "bpf/KernelUtils.h"
++#include "RoydNetworkStatsRcu.h"
+
+ namespace android {
+
+@@ -138,11 +139,8 @@
+
+ static jint com_android_net_module_util_BpfMap_nativeSynchronizeKernelRCU(JNIEnv *env,
+                                                                           jclass clazz) {
+-    const int pfSocket = socket(AF_KEY, SOCK_RAW | SOCK_CLOEXEC, PF_KEY_V2);
+-    if (pfSocket < 0) return -errno;
+-    // On Linux close() will always close the fd, any error it returns is a previous pending error.
+-    if (close(pfSocket)) return -errno;  // in practice cannot fail
+-    return 0;
++    const char* operation;
++    return royd::synchronizeNetworkStatsRcu(operation);
+ }
+
+ static jint com_android_net_module_util_BpfBitmap_nativeGet(jint fd, jint index) {
+diff --git a/packages/modules/Connectivity/staticlibs/native/bpfmapjni/RoydNetworkStatsRcu.h b/packages/modules/Connectivity/staticlibs/native/bpfmapjni/RoydNetworkStatsRcu.h
+new file mode 100644
+--- /dev/null
++++ b/packages/modules/Connectivity/staticlibs/native/bpfmapjni/RoydNetworkStatsRcu.h
+@@ -0,0 +1,47 @@
++/* Copyright 2026 The royd Authors. SPDX-License-Identifier: Apache-2.0 */
++#pragma once
++
++#include <errno.h>
++#include <stdlib.h>
++#include <string.h>
++#include <linux/pfkeyv2.h>
++#include <android/log.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++namespace royd {
++inline bool packetRcuReported = false;
++
++inline bool containerWithoutSelinux() {
++    const char* value = getenv("ROYD_CONTAINER");
++    if (!value || strcmp(value, "1")) return false;
++    struct stat info;
++    return stat("/sys/fs/selinux/enforce", &info) != 0 && errno == ENOENT;
++}
++
++// Preserve stock PF_KEY handling. Linux packet_release() also waits for
++// synchronize_net(), even for a protocol-zero socket with no receive hook.
++inline int synchronizeNetworkStatsRcu(const char*& operation) {
++    operation = "nativeSynchronizeKernelRCU:socket";
++    int fd = socket(AF_KEY, SOCK_RAW | SOCK_CLOEXEC, PF_KEY_V2);
++    if (fd >= 0) {
++        operation = "nativeSynchronizeKernelRCU:close";
++        return close(fd) == 0 ? 0 : -errno;
++    }
++    const int stockError = errno;
++    if (stockError != EAFNOSUPPORT || !containerWithoutSelinux()) return -stockError;
++    operation = "nativeSynchronizeKernelRCU:packet_socket";
++    // Protocol zero never registers a receive hook. Do not bind, send or receive.
++    fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++    if (fd < 0) return -errno;
++    operation = "nativeSynchronizeKernelRCU:packet_close";
++    if (close(fd)) return -errno;
++    // This JNI module deliberately has no C++ standard-library dependency.
++    if (!__atomic_exchange_n(&packetRcuReported, true, __ATOMIC_RELAXED)) {
++        __android_log_write(ANDROID_LOG_INFO, "BpfMap",
++                "ROYD: using packet-socket RCU grace periods for network statistics");
++    }
++    return 0;
++}
++}  // namespace royd

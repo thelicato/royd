@@ -583,9 +583,12 @@ android15-clat-bpf-container-test:
 android15-network-stats-rcu-container-test:
 	./android/scripts/android15-network-stats-rcu-container-test.sh
 
-.PHONY: android15-packet-rcu-container-test
+.PHONY: android15-packet-rcu-container-test android16-packet-rcu-container-test
 android15-packet-rcu-container-test:
-	./android/scripts/android15-packet-rcu-container-test.sh
+	./android/scripts/android-packet-rcu-container-test.sh 15
+
+android16-packet-rcu-container-test:
+	./android/scripts/android-packet-rcu-container-test.sh 16
 
 android15-init-stdio-container-test:
 	./android/scripts/android15-init-stdio-container-test.sh

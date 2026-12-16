@@ -3554,7 +3554,7 @@ grep -Fq 'private static boolean isRoydContainerWithoutSelinux() {' \
 ! grep -Fq 'sRoydKernelRcuUnavailable' "$tmp/src/packages/modules/Connectivity/service/src/com/android/server/BpfNetMaps.java"
 grep -Fq 'return error.errno == ENOENT;' "$tmp/src/packages/modules/Connectivity/service/src/com/android/server/BpfNetMaps.java"
 grep -Fq 'royd::synchronizeNetworkStatsRcu(operation)' "$tmp/src/packages/modules/Connectivity/staticlibs/native/bpfmapjni/com_android_net_module_util_BpfMap.cpp"
-ROYD_ANDROID15_RCU_SOURCE="$tmp/src" "$android_dir/scripts/android15-packet-rcu-container-test.sh"
+ROYD_ANDROID15_RCU_SOURCE="$tmp/src" "$android_dir/scripts/android-packet-rcu-container-test.sh"
 grep -Fq 'sConfigurationMap.updateEntry(CURRENT_STATS_MAP_CONFIGURATION_KEY,' \
   "$tmp/src/packages/modules/Connectivity/service/src/com/android/server/BpfNetMaps.java"
 grep -Fq 'maybeThrow(err, "synchronizeKernelRCU failed");' \
