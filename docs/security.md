@@ -6,7 +6,7 @@ royd currently has two runtime security modes. `privileged` is the development b
 
 Android 15 installs AOSP's `android.hardware.security.keymint-service` as the container baseline. It is AOSP's explicitly insecure reference implementation: KeyMint and its trusted-application logic run together as ordinary vendor userspace, not inside a trusted execution environment. It satisfies Keystore2's mandatory default KeyMint service dependency, but it does not provide hardware-backed key protection. Do not use this baseline to claim resistance against a compromised container or host.
 
-The Android 16 configuration uses AOSP's `android.hardware.security.keymint-service.nonsecure`. It supplies the default KeyMint service and its own VINTF fragments. It runs the reference trusted application in the HAL process and provides no hardware-backed key protection.
+The Android 16 configuration uses AOSP's `android.hardware.security.keymint-service.nonsecure`. It supplies the default KeyMint service and its own VINTF fragments. It runs the reference trusted application in the HAL process and provides no hardware-backed key protection. Its vendor patch level comes from the pinned AOSP release used to build both the system and vendor partitions.
 
 ## Privileged mode
 

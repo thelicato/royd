@@ -68,6 +68,16 @@ check_product() {
 $("$script_dir/contract-lines.sh")
 EOF_CONTRACT
 
+    if [ "$ANDROID_VERSION" = 16 ]; then
+      platform_patch=$(get_build_var PLATFORM_SECURITY_PATCH)
+      vendor_patch=$(get_build_var VENDOR_SECURITY_PATCH)
+      if [[ ! "$platform_patch" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ || "$vendor_patch" != "$platform_patch" ]]; then
+        printf 'error: Android 16 vendor security patch differs from the resolved platform patch\n' >&2
+        exit 1
+      fi
+      printf '  VENDOR_SECURITY_PATCH=%s\n' "$vendor_patch"
+    fi
+
     printf '  TARGET_PRODUCT=%s\n' "$actual_product"
     printf '  TARGET_DEVICE=%s\n' "$actual_device"
     printf '  TARGET_ARCH=%s\n' "$actual_arch"

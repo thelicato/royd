@@ -146,6 +146,12 @@ if [ "$sdk" = 36 ]; then
   assert_property init.svc.vendor.power-default running
   assert_property init.svc.netd running
   assert_property init.svc.keystore2 running
+  if ! platform_patch=$(docker exec "$container" getprop ro.build.version.security_patch) ||
+      ! printf '%s\n' "$platform_patch" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+    printf 'error: Android 16 platform security patch level is unavailable in %s\n' "$container" >&2
+    exit 1
+  fi
+  assert_property ro.vendor.build.security_patch "$platform_patch"
   if ! docker exec "$container" sh -c '
     for protector in /data/system_de/0/spblob/*.spblob; do
       test ! -s "$protector" || exit 0

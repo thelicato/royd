@@ -176,6 +176,10 @@ if [ -n "$dalvik_heap_profile" ]; then
     "$dalvik_heap_profile" >> "$device_dst/container_version.mk"
 fi
 cp "$compat_src/BoardConfigVersion.mk" "$device_dst/BoardConfigVersion.mk"
+if [ "$ANDROID_VERSION" = 16 ]; then
+  # The vendor partition and system are built from the same pinned AOSP release.
+  printf 'VENDOR_SECURITY_PATCH = $(PLATFORM_SECURITY_PATCH)\n' >> "$device_dst/BoardConfigVersion.mk"
+fi
 if [ -n "$device_manifest" ]; then
   printf 'DEVICE_MANIFEST_FILE := device/royd/%s\n' "$device_manifest" >> "$device_dst/BoardConfigVersion.mk"
 fi

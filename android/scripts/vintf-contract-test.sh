@@ -64,6 +64,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 mkdir -p "$work/build"
 ROYD_ANDROID_VERSION=15 "$script_dir/install-royd.sh" "$work" standard >/dev/null
+! grep -Fq 'VENDOR_SECURITY_PATCH' "$work/device/royd/BoardConfigVersion.mk" || \
+  fail 'Android 15 unexpectedly selected the Android 16 vendor patch level'
 cmp "$manifest" "$work/device/royd/$manifest_rel"
 grep -Fxq 'DEVICE_MANIFEST_FILE := device/royd/vintf/manifest-15.xml' "$work/device/royd/BoardConfigVersion.mk" || \
   fail 'Android 15 installed board fragment does not select the repository-owned device manifest'
@@ -132,6 +134,8 @@ ROYD_ANDROID_VERSION=14 "$script_dir/install-royd.sh" "$work" standard >/dev/nul
   fail 'Android 14 unexpectedly selected Android 15 Dalvik heap policy'
 
 ROYD_ANDROID_VERSION=16 "$script_dir/install-royd.sh" "$work" standard >/dev/null
+grep -Fxq 'VENDOR_SECURITY_PATCH = $(PLATFORM_SECURITY_PATCH)' \
+  "$work/device/royd/BoardConfigVersion.mk" || fail 'Android 16 vendor patch level is not bound to the platform release'
 manifest_rel=vintf/manifest-16.xml
 cmp "$android_dir/royd/device/royd/$manifest_rel" "$work/device/royd/$manifest_rel"
 grep -Fxq "DEVICE_MANIFEST_FILE := device/royd/$manifest_rel" "$work/device/royd/BoardConfigVersion.mk"
