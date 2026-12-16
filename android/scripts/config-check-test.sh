@@ -37,6 +37,8 @@ get_build_var() {
     TARGET_COPY_OUT_VENDOR) printf '%s\n' vendor ;;
     TARGET_COPY_OUT_SYSTEM_EXT) printf '%s\n' system_ext ;;
     TARGET_COPY_OUT_PRODUCT) printf '%s\n' product ;;
+    PLATFORM_SECURITY_PATCH) printf '%s\n' "${MOCK_PLATFORM_PATCH-2025-12-05}" ;;
+    VENDOR_SECURITY_PATCH) printf '%s\n' "${MOCK_VENDOR_PATCH-2025-12-05}" ;;
     *) return 1 ;;
   esac
 }
@@ -45,6 +47,15 @@ MOCK
 for version in 8.0 8.1 9 10 11 12 13 14 15 16 17; do
   output=$(ROYD_ANDROID_VERSION="$version" ROYD_ANDROID_SRC="$tmp" "$script_dir/config-check.sh")
   printf '%s\n' "$output" | grep -Fq 'Android build contract checks passed'
+done
+
+for vendor_patch in '' 2025-11-05; do
+  if ROYD_ANDROID_VERSION=16 ROYD_ANDROID_SRC="$tmp" MOCK_VENDOR_PATCH="$vendor_patch" \
+      "$script_dir/config-check.sh" >"$tmp/vendor-patch.log" 2>&1; then
+    printf '%s\n' 'error: config check accepted an absent or mismatched Android 16 vendor patch level' >&2
+    exit 1
+  fi
+  grep -Fq 'Android 16 vendor security patch differs from the resolved platform patch' "$tmp/vendor-patch.log"
 done
 
 # Prove that Android 15 rejects the kernel OTA metadata setting that AOSP
