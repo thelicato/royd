@@ -34,6 +34,7 @@ run ./android/scripts/android15-system-suspend-container-test.sh
 run ./android/scripts/android16-system-suspend-container-test.sh
 run ./android/scripts/android15-keystore2-container-test.sh
 run ./android/scripts/android15-zygote-app-data-container-test.sh
+run ./android/scripts/android16-zygote-app-data-test.sh
 run ./android/scripts/android15-zygote-system-server-container-test.sh
 run ./android/scripts/android16-zygote-system-server-container-test.sh
 run ./android/scripts/android15-debug-kernel-config-container-test.sh

@@ -124,6 +124,10 @@ assert_property() {
 
 assert_property sys.boot_completed 1
 if [ "$sdk" = 36 ]; then
+  if ! system_ui=$(docker exec "$container" pidof com.android.systemui) || [ -z "$system_ui" ]; then
+    printf 'error: Android 16 SystemUI process is unavailable in %s\n' "$container" >&2
+    exit 1
+  fi
   # User 0's credential-encrypted storage is a bind alias of /data/data.
   # Its separate device-encrypted root backs providers available before unlock.
   if ! storage=$(docker exec "$container" stat -Lc '%d:%i %u:%g %a %F' \

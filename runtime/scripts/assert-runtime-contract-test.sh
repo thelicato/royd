@@ -65,6 +65,11 @@ case "$1" in
       printf '%s\n' "${MOCK_AUDIO_PID-237}"
       exit 0
     fi
+    if [ "$1" = pidof ] && [ "$2" = com.android.systemui ]; then
+      [ "${MOCK_NO_SYSTEM_UI:-0}" = 0 ] || exit 1
+      printf '%s\n' 542
+      exit 0
+    fi
     if [ "$1" = getprop ]; then
       property=$2
       case "$property" in
@@ -687,6 +692,12 @@ chmod +x "$tmp/docker"
 PATH="$tmp:$PATH" MOCK_SDK=35 "$script_dir/assert-runtime.sh" android15 >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=34 "$script_dir/assert-runtime.sh" android14 >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=36 "$script_dir/assert-runtime.sh" android16 >/dev/null
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_NO_SYSTEM_UI=1 \
+    "$script_dir/assert-runtime.sh" android16-missing-systemui >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted missing Android 16 SystemUI' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 SystemUI process is unavailable' "$tmp/error"
 if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_USER_STORAGE_ALIAS='12:41 1000:1000 771 directory' \
     "$script_dir/assert-runtime.sh" android16-unbound-storage >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted an unbound Android 16 user 0 alias' >&2
