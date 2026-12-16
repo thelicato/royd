@@ -1,0 +1,86 @@
+diff --git a/system/netd/server/Android.bp b/system/netd/server/Android.bp
+--- a/system/netd/server/Android.bp
++++ b/system/netd/server/Android.bp
+@@ -72,6 +72,7 @@
+         "libnetutils",
+         "libnetdutils",
+         "libpcap",
++        "libselinux",
+         "libssl",
+         "libsysutils",
+         "netd_event_listener_interface-V1-cpp",
+diff --git a/system/netd/server/Controllers.cpp b/system/netd/server/Controllers.cpp
+--- a/system/netd/server/Controllers.cpp
++++ b/system/netd/server/Controllers.cpp
+@@ -14,14 +14,21 @@
+  * limitations under the License.
+  */
+
++#include <cerrno>
+ #include <cinttypes>
++#include <cstdlib>
++#include <cstring>
++#include <linux/magic.h>
+ #include <regex>
+ #include <set>
+ #include <string>
++#include <sys/vfs.h>
++#include <unistd.h>
+
+ #include <android-base/stringprintf.h>
+ #include <android-base/strings.h>
+ #include <netdutils/Stopwatch.h>
++#include <selinux/selinux.h>
+
+ #define LOG_TAG "Netd"
+ #include <log/log.h>
+@@ -50,6 +57,24 @@
+
+ namespace {
+
++bool RoydLegacyFilterProvidersAbsent() {
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || strcmp(container, "1") != 0 ||
++        access("/sys/fs/selinux/enforce", F_OK) != -1 || errno != ENOENT ||
++        is_selinux_enabled() != 0) {
++        return false;
++    }
++
++    // These kernel filter providers expose the forward parameter in sysfs,
++    // including when built in. Reading sysfs does not request module loading.
++    struct statfs modules;
++    if (statfs("/sys/module", &modules) != 0 || modules.f_type != SYSFS_MAGIC) {
++        return false;
++    }
++    return access("/sys/module/iptable_filter", F_OK) == -1 && errno == ENOENT &&
++           access("/sys/module/ip6table_filter", F_OK) == -1 && errno == ENOENT;
++}
++
+ static constexpr char CONNMARK_MANGLE_INPUT[] = "connmark_mangle_INPUT";
+ static constexpr char CONNMARK_MANGLE_OUTPUT[] = "connmark_mangle_OUTPUT";
+
+@@ -319,7 +344,10 @@
+     initIptablesRules();
+     Stopwatch s;
+
+-    if (int ret = bandwidthCtrl.enableBandwidthControl()) {
++    const bool legacyFiltersAbsent = RoydLegacyFilterProvidersAbsent();
++    if (legacyFiltersAbsent) {
++        ALOGW("ROYD: legacy IPv4 and IPv6 bandwidth filter providers are unavailable");
++    } else if (int ret = bandwidthCtrl.enableBandwidthControl()) {
+         gLog.error("Failed to initialize BandwidthController (%s)", strerror(-ret));
+         // A failure to init almost definitely means that iptables failed to load
+         // our static ruleset, which then basically means network accounting will not work.
+@@ -328,7 +356,11 @@
+         // a mainline update breaking things.
+         exit(1);
+     }
+-    gLog.info("Enabling bandwidth control: %" PRId64 "us", s.getTimeAndResetUs());
++    if (legacyFiltersAbsent) {
++        s.getTimeAndResetUs();
++    } else {
++        gLog.info("Enabling bandwidth control: %" PRId64 "us", s.getTimeAndResetUs());
++    }
+
+     if (int ret = RouteController::Init(NetworkController::LOCAL_NET_ID)) {
+         gLog.error("Failed to initialize RouteController (%s)", strerror(-ret));

@@ -43,6 +43,8 @@ Android 16 vold prepares user storage when the kernel lacks SELinux. Only a dire
 
 Android 16 [netd uses this delegated subtree](../android/patches/android-16.0.0_r4/0022-connectivity-use-private-container-bpf-cgroup.patch) for its network BPF programs when the container gate applies. It checks the OCI cgroup domain and PID 1's membership before opening the attachment target. Any program load, attachment or verification failure remains fatal to netd startup.
 
+Android 16 netd omits legacy bandwidth setup only when the container gate applies and sysfs confirms that both legacy filter providers are absent. Routing and XFRM initialisation still run. Legacy bandwidth and policy requests retain their stock error handling.
+
 Android 16's [device coldboot](../android/patches/android-16.0.0_r4/0017-ueventd-discover-container-apex-devices-without-host-replay.patch) reads kernel registration metadata for APEX controls and loop devices. It handles live loop and device-mapper events for the container's `/dev`. Discovery leaves host sysfs ownership, modes and event controls alone.
 
 Android 16 includes the upstream AIDL audio APEX and royd's timing-only audio configuration. The APEX provides the default audio module and its matching init and VINTF declarations. The configuration requires no physical ALSA device.

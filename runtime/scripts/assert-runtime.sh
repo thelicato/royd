@@ -140,7 +140,8 @@ if [ "$sdk" = 36 ]; then
     exit 1
   fi
   assert_property init.svc.vendor.power-default running
-  for required_service in android.hardware.power.IPower/default performance_hint; do
+  assert_property init.svc.netd running
+  for required_service in android.hardware.power.IPower/default performance_hint netd; do
     if ! service_status=$(docker exec "$container" service check "$required_service") ||
         [ "$service_status" != "Service $required_service: found" ]; then
       printf 'error: Android 16 required service %s is unavailable in %s\n' "$required_service" "$container" >&2
