@@ -47,6 +47,8 @@ Android 16's [device coldboot](../android/patches/android-16.0.0_r4/0017-ueventd
 
 Android 16 includes the upstream AIDL audio APEX and royd's timing-only audio configuration. The APEX provides the default audio module and its matching init and VINTF declarations. The configuration requires no physical ALSA device.
 
+Android 16 uses the AOSP reference Power HAL to provide support information to HintManagerService. The reference service reports CPU and GPU headroom as unavailable and does not tune the host's power controls.
+
 ## Container logging
 
 Android 16 [init retains the OCI output streams](../android/patches/android-16.0.0_r4/0020-init-preserve-container-logging.patch) and sends startup diagnostics to stderr when the royd container gate applies and kernel SELinux is unavailable. Stdin still points to `/dev/null`.

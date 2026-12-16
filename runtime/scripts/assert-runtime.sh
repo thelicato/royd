@@ -139,6 +139,14 @@ if [ "$sdk" = 36 ]; then
     printf 'error: Android 16 user 0 storage roots or Settings app data are invalid in %s\n' "$container" >&2
     exit 1
   fi
+  assert_property init.svc.vendor.power-default running
+  for required_service in android.hardware.power.IPower/default performance_hint; do
+    if ! service_status=$(docker exec "$container" service check "$required_service") ||
+        [ "$service_status" != "Service $required_service: found" ]; then
+      printf 'error: Android 16 required service %s is unavailable in %s\n' "$required_service" "$container" >&2
+      exit 1
+    fi
+  done
 fi
 assert_property ro.config.low_ram "$resource_low_ram"
 assert_property init.svc.royd-logcat running

@@ -138,6 +138,9 @@ grep -Fxq "DEVICE_MANIFEST_FILE := device/royd/$manifest_rel" "$work/device/royd
 # BatteryService needs the default IHealth instance.
 grep -Fxq 'PRODUCT_PACKAGES += android.hardware.health-service.example' \
   "$work/vendor/royd/version.mk" || fail 'Android 16 product omits the module-owned Health service'
+# HintManagerService requires the default IPower instance and its support information.
+grep -Fxq 'PRODUCT_PACKAGES += android.hardware.power-service.example' \
+  "$work/vendor/royd/version.mk" || fail 'Android 16 product omits the module-owned Power service'
 # AudioFlinger needs the default module supplied by the AOSP audio APEX.
 grep -Fxq '$(call inherit-product, vendor/royd/audio/aosp-aidl.mk)' "$work/vendor/royd/version.mk" || \
   fail 'Android 16 product omits the AIDL audio configuration'
