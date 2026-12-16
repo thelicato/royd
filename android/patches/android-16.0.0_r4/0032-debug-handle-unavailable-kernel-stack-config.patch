@@ -1,0 +1,120 @@
+diff --git a/frameworks/base/core/java/android/os/Debug.java b/frameworks/base/core/java/android/os/Debug.java
+--- a/frameworks/base/core/java/android/os/Debug.java
++++ b/frameworks/base/core/java/android/os/Debug.java
+@@ -2899,6 +2899,14 @@
+     public static native boolean isVmapStack();
+
+     /**
++     * Return whether to add KernelStack separately when computing kernel memory totals.
++     * If stack overlap with VmallocUsed is unknown, the separate bytes are omitted.
++     *
++     * @hide
++     */
++    public static native boolean shouldAccountKernelStackSeparately();
++
++    /**
+      * Log internal statistics about the allocator.
+      * @return true if the statistics were logged properly, false if not.
+      *
+diff --git a/frameworks/base/core/java/com/android/internal/util/MemInfoReader.java b/frameworks/base/core/java/com/android/internal/util/MemInfoReader.java
+--- a/frameworks/base/core/java/com/android/internal/util/MemInfoReader.java
++++ b/frameworks/base/core/java/com/android/internal/util/MemInfoReader.java
+@@ -118,7 +118,7 @@
+     public long getKernelUsedSizeKb() {
+         long size = mInfos[Debug.MEMINFO_SHMEM] + mInfos[Debug.MEMINFO_SLAB_UNRECLAIMABLE]
+                 + mInfos[Debug.MEMINFO_VM_ALLOC_USED] + mInfos[Debug.MEMINFO_PAGE_TABLES];
+-        if (!Debug.isVmapStack()) {
++        if (Debug.shouldAccountKernelStackSeparately()) {
+             size += mInfos[Debug.MEMINFO_KERNEL_STACK];
+         }
+         return size;
+diff --git a/frameworks/base/core/jni/android_os_Debug.cpp b/frameworks/base/core/jni/android_os_Debug.cpp
+--- a/frameworks/base/core/jni/android_os_Debug.cpp
++++ b/frameworks/base/core/jni/android_os_Debug.cpp
+@@ -41,9 +41,11 @@
+ #include <memunreachable/memunreachable.h>
+ #include <nativehelper/JNIPlatformHelp.h>
+ #include <nativehelper/ScopedUtfChars.h>
++#include <selinux/selinux.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <sys/stat.h>
+ #include <sys/time.h>
+ #include <time.h>
+ #include <unistd.h>
+@@ -785,22 +787,40 @@
+     return sizeKb;
+ }
+
+-static jboolean android_os_Debug_isVmapStack(JNIEnv *env, jobject clazz)
+-{
+-    static enum {
+-        CONFIG_UNKNOWN,
+-        CONFIG_SET,
+-        CONFIG_UNSET,
+-    } cfg_state = CONFIG_UNKNOWN;
+-
+-    if (cfg_state == CONFIG_UNKNOWN) {
++enum class VmapStackState { Unavailable, Set, Unset };
++
++static bool isRoydMissingKernelConfig(status_t result) {
++    if (result != -ENOENT) return false;
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || strcmp(container, "1") != 0) return false;
++    struct stat info;
++    return stat("/sys/fs/selinux/enforce", &info) == -1 && errno == ENOENT &&
++            is_selinux_enabled() == 0 &&
++            stat("/proc/config.gz", &info) == -1 && errno == ENOENT;
++}
++
++static VmapStackState getVmapStackState() {
++    static const VmapStackState state = [] {
+         std::map<std::string, std::string> configs;
+         const status_t result = android::kernelconfigs::LoadKernelConfigs(&configs);
++        if (isRoydMissingKernelConfig(result)) {
++            ALOGW("ROYD: /proc/config.gz unavailable; kernel stack accounting overlap is unknown");
++            return VmapStackState::Unavailable;
++        }
+         CHECK(result == OK) << "Kernel configs could not be fetched. b/151092221";
+-        std::map<std::string, std::string>::const_iterator it = configs.find("CONFIG_VMAP_STACK");
+-        cfg_state = (it != configs.end() && it->second == "y") ? CONFIG_SET : CONFIG_UNSET;
+-    }
+-    return cfg_state == CONFIG_SET;
++        const auto it = configs.find("CONFIG_VMAP_STACK");
++        return it != configs.end() && it->second == "y" ? VmapStackState::Set
++                                                        : VmapStackState::Unset;
++    }();
++    return state;
++}
++
++static jboolean android_os_Debug_isVmapStack(JNIEnv*, jobject) {
++    return getVmapStackState() == VmapStackState::Set;
++}
++
++static jboolean android_os_Debug_shouldAccountKernelStackSeparately(JNIEnv*, jobject) {
++    return getVmapStackState() == VmapStackState::Unset;
+ }
+
+ static jboolean android_os_Debug_logAllocatorStats(JNIEnv*, jobject) {
+@@ -849,6 +869,8 @@
+         {"getDmabufHeapPoolsSizeKb", "()J", (void*)android_os_Debug_getDmabufHeapPoolsSizeKb},
+         {"getGpuTotalUsageKb", "()J", (void*)android_os_Debug_getGpuTotalUsageKb},
+         {"isVmapStack", "()Z", (void*)android_os_Debug_isVmapStack},
++        {"shouldAccountKernelStackSeparately", "()Z",
++         (void*)android_os_Debug_shouldAccountKernelStackSeparately},
+         {"logAllocatorStats", "()Z", (void*)android_os_Debug_logAllocatorStats},
+         {"getKernelCmaUsageKb", "()J", (void*)android_os_Debug_getKernelCmaUsageKb},
+ };
+diff --git a/frameworks/base/services/core/java/com/android/server/stats/pull/SystemMemoryUtil.java b/frameworks/base/services/core/java/com/android/server/stats/pull/SystemMemoryUtil.java
+--- a/frameworks/base/services/core/java/com/android/server/stats/pull/SystemMemoryUtil.java
++++ b/frameworks/base/services/core/java/com/android/server/stats/pull/SystemMemoryUtil.java
+@@ -53,7 +53,7 @@
+                 + mInfos[Debug.MEMINFO_VM_ALLOC_USED]
+                 + mInfos[Debug.MEMINFO_PAGE_TABLES];
+
+-        if (!Debug.isVmapStack()) {
++        if (Debug.shouldAccountKernelStackSeparately()) {
+             // See b/146088882
+             accountedKb += mInfos[Debug.MEMINFO_KERNEL_STACK];
+         }

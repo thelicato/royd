@@ -39,6 +39,7 @@ run ./android/scripts/android16-zygote-app-data-test.sh
 run ./android/scripts/android15-zygote-system-server-container-test.sh
 run ./android/scripts/android16-zygote-system-server-container-test.sh
 run ./android/scripts/android15-debug-kernel-config-container-test.sh
+run python3 ./android/scripts/android16-debug-kernel-config-container-test.py
 run ./android/scripts/android15-installd-app-data-container-test.sh
 run ./android/scripts/android15-logd-scheduling-container-test.sh
 run ./android/scripts/android15-netbpfload-container-test.sh

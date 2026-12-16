@@ -39,6 +39,8 @@ make runtime-kernel-evidence
 
 The machine-readable output records the kernel release and architecture, binderfs advertisement, cgroup v2 controllers, memory PSI, active LSMs when readable, the unprivileged user-namespace sysctl when present, DRM render nodes, and relevant Kconfig values. Kconfig is read from `/proc/config.gz`, `/boot/config-$(uname -r)`, or the kernel build tree when one is available. An unreadable Kconfig is recorded as `unknown` rather than inferred from the distribution name.
 
+On Android 16, when `/proc/config.gz` is absent under the container SELinux gate, memory accounting reports unknown overlap between kernel stacks and vmalloc. It omits the separate stack term from estimated totals to avoid double counting.
+
 The versioned contract in `runtime/kernel/config-contract.tsv` classifies Binder IPC and binderfs as required configuration evidence, cgroup and PSI options as preferred, and APEX, rootless or DRM options as path-specific. APEX evidence includes `CONFIG_BLK_DEV_LOOP` and `CONFIG_BLK_DEV_DM`; an `m` value does not prove a driver is loaded. Live capability checks remain authoritative for the running host. A matching Kconfig does not prove that Android boots, and this contract is not the minimum known-good host kernel until a successful reference-host qualification supplies that evidence.
 
 ## Binder

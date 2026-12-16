@@ -175,6 +175,15 @@ if [ "$sdk" = 36 ]; then
       exit 1
     fi
   done
+  if ! (
+    history=$(mktemp) || exit 1
+    trap 'rm -f "$history"' EXIT
+    docker logs "$container" >"$history" 2>&1 || exit 1
+    ! grep -F 'Check failed: result == OK Kernel configs could not be fetched' "$history"
+  ); then
+    printf 'error: Android 16 kernel configuration failure history check failed in %s\n' "$container" >&2
+    exit 1
+  fi
 fi
 assert_property ro.config.low_ram "$resource_low_ram"
 assert_property init.svc.royd-logcat running
