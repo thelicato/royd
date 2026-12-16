@@ -1,0 +1,69 @@
+diff --git a/system/core/init/init.cpp b/system/core/init/init.cpp
+--- a/system/core/init/init.cpp
++++ b/system/core/init/init.cpp
+@@ -18,6 +18,7 @@
+
+ #include <dirent.h>
+ #include <fcntl.h>
++#include <linux/mount.h>
+ #include <paths.h>
+ #include <pthread.h>
+ #include <signal.h>
+@@ -26,6 +27,8 @@
+ #include <sys/eventfd.h>
+ #include <sys/mount.h>
+ #include <sys/signalfd.h>
++#include <sys/stat.h>
++#include <sys/syscall.h>
+ #include <sys/system_properties.h>
+ #include <sys/types.h>
+ #include <sys/utsname.h>
+@@ -866,6 +869,40 @@
+ #undef CHECKCALL
+ }
+
++static Result<void> PrepareRoydAconfigMount(const BuiltinArguments&) {
++    if (!IsRoydSelinuxUnavailable()) return {};
++
++    constexpr auto path = "/metadata/aconfig";
++    struct statx root;
++    struct statx aconfig;
++    constexpr unsigned fields = STATX_MNT_ID | STATX_TYPE;
++    if (statx(AT_FDCWD, "/", AT_SYMLINK_NOFOLLOW, fields, &root) == -1 ||
++        statx(AT_FDCWD, path, AT_SYMLINK_NOFOLLOW, fields, &aconfig) == -1) {
++        return ErrnoError() << "Unable to inspect Android aconfig storage";
++    }
++    if ((root.stx_mask & fields) != fields || (aconfig.stx_mask & fields) != fields ||
++        !S_ISDIR(aconfig.stx_mode)) {
++        return Error() << "Android aconfig storage is missing a directory or mount identity";
++    }
++    if (root.stx_mnt_id != aconfig.stx_mnt_id) return {};
++
++    // Aconfig's early-init action has created the directory. Keep it writable
++    // when the later post-fs action remounts only the root mount read-only.
++    if (mount(path, path, nullptr, MS_BIND, nullptr) == -1) {
++        return ErrnoError() << "Unable to bind Android aconfig storage";
++    }
++
++    struct mount_attr attrs = {};
++    attrs.attr_set = MOUNT_ATTR_NOSUID | MOUNT_ATTR_NODEV | MOUNT_ATTR_NOEXEC;
++    if (syscall(__NR_mount_setattr, AT_FDCWD, path, 0, &attrs, sizeof(attrs)) == -1) {
++        Result<void> error = ErrnoError() << "Unable to restrict Android aconfig storage mount";
++        if (umount(path) == -1) PLOG(ERROR) << "Unable to undo Android aconfig storage bind";
++        return error;
++    }
++    LOG(INFO) << "ROYD: kept Android aconfig storage writable across the root remount";
++    return {};
++}
++
+ static void InitExtraDevices() {
+     if (IsRoydSelinuxUnavailable()) {
+         // APEXd acquires its loop devices on demand on a shared kernel.
+@@ -1209,6 +1246,7 @@
+     am.QueueBuiltinAction(SetupCgroupsAction, "SetupCgroups");
+     am.QueueBuiltinAction(TestPerfEventSelinuxAction, "TestPerfEventSelinux");
+     am.QueueEventTrigger("early-init");
++    am.QueueBuiltinAction(PrepareRoydAconfigMount, "PrepareRoydAconfigMount");
+     am.QueueBuiltinAction(ConnectEarlyStageSnapuserdAction, "ConnectEarlyStageSnapuserd");
+
+     // Queue an action that waits for coldboot done so we know ueventd has set up all of /dev...

@@ -8,6 +8,7 @@
 .PHONY: android15-netbpfload-container-test android16-netbpfload-container-test android16-netd-cgroup-container-test
 .PHONY: android15-memfd-container-test android16-memfd-container-test android16-vold-user-storage-test
 .PHONY: android15-netd-iptables-container-test android16-netd-iptables-container-test android16-clat-bpf-label-test
+.PHONY: android16-aconfig-mount-test
 .PHONY: android15-clat-bpf-container-test
 .PHONY: android15-network-stats-rcu-container-test
 .PHONY: android15-init-stdio-container-test android16-init-stdio-container-test
@@ -555,6 +556,9 @@ android16-netd-iptables-container-test:
 
 android16-clat-bpf-label-test:
 	./android/scripts/android16-clat-bpf-label-test.sh
+
+android16-aconfig-mount-test:
+	./android/scripts/android16-aconfig-mount-test.sh
 
 .PHONY: android15-mediaextractor-memfd-container-test
 android15-mediaextractor-memfd-container-test:

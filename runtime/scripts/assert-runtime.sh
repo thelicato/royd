@@ -141,6 +141,12 @@ if [ "$sdk" = 36 ]; then
   fi
   assert_property init.svc.vendor.power-default running
   assert_property init.svc.netd running
+  for required_map in maps/system.package.map boot/system.val; do
+    if ! docker exec "$container" test -s "/metadata/aconfig/$required_map"; then
+      printf 'error: Android 16 aconfig storage is missing %s in %s\n' "$required_map" "$container" >&2
+      exit 1
+    fi
+  done
   for required_service in android.hardware.power.IPower/default performance_hint netd netstats; do
     if ! service_status=$(docker exec "$container" service check "$required_service") ||
         [ "$service_status" != "Service $required_service: found" ]; then

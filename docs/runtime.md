@@ -47,6 +47,8 @@ Android 16 netd omits legacy bandwidth setup only when the container gate applie
 
 Android 16's CLAT startup check accepts an unsupported SELinux xattr only on the BPF filesystem under the container gate. It still verifies ownership, modes and BPF object access. A label read successfully must match the expected context.
 
+Android 16 init gives `/metadata/aconfig` a restricted, writable bind mount when the directory is on the container root mount. This lets stock aconfigd finish initialising the built image's flag maps after the root becomes read-only. An explicitly mounted metadata filesystem keeps its own storage and mount policy.
+
 Android 16's [device coldboot](../android/patches/android-16.0.0_r4/0017-ueventd-discover-container-apex-devices-without-host-replay.patch) reads kernel registration metadata for APEX controls and loop devices. It handles live loop and device-mapper events for the container's `/dev`. Discovery leaves host sysfs ownership, modes and event controls alone.
 
 Android 16 includes the upstream AIDL audio APEX and royd's timing-only audio configuration. The APEX provides the default audio module and its matching init and VINTF declarations. The configuration requires no physical ALSA device.

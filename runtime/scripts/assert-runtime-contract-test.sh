@@ -46,6 +46,13 @@ case "$1" in
       printf '%s\n' "${MOCK_METERED_IFINDEX:-42}"
       exit 0
     fi
+    if [ "$1" = test ] && [ "$2" = -s ]; then
+      case "$3" in
+        /metadata/aconfig/maps/system.package.map|/metadata/aconfig/boot/system.val)
+          [ "${MOCK_MISSING_ACONFIG_FILE:-}" != "$3" ]
+          exit ;;
+      esac
+    fi
     if [ "$1" = stat ] && [ "$*" = 'stat -Lc %d:%i %u:%g %a %F /data/data /data/user/0 /data/user_de/0 /data/user_de/0/com.android.providers.settings' ]; then
       printf '%s\n' '12:40 1000:1000 771 directory'
       printf '%s\n' "${MOCK_USER_STORAGE_ALIAS-12:40 1000:1000 771 directory}"
@@ -692,6 +699,12 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_USER_STORAGE_MISSING=1 \
   exit 1
 fi
 grep -Fq 'Android 16 user 0 storage roots or Settings app data are invalid' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_MISSING_ACONFIG_FILE=/metadata/aconfig/boot/system.val \
+    "$script_dir/assert-runtime.sh" android16-missing-aconfig >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted missing Android 16 aconfig storage' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 aconfig storage is missing boot/system.val' "$tmp/error"
 for service in android.hardware.power.IPower/default performance_hint netd netstats; do
   if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_REQUIRED_SERVICE="$service" \
       "$script_dir/assert-runtime.sh" android16-missing-service >"$tmp/error" 2>&1; then
