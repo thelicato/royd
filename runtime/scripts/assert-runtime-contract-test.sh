@@ -46,6 +46,14 @@ case "$1" in
       printf '%s\n' "${MOCK_METERED_IFINDEX:-42}"
       exit 0
     fi
+    if [ "$1" = stat ] && [ "$*" = 'stat -Lc %d:%i %u:%g %a %F /data/data /data/user/0 /data/user_de/0 /data/user_de/0/com.android.providers.settings' ]; then
+      printf '%s\n' '12:40 1000:1000 771 directory'
+      printf '%s\n' "${MOCK_USER_STORAGE_ALIAS-12:40 1000:1000 771 directory}"
+      printf '%s\n' '12:68 1000:1000 771 directory'
+      [ "${MOCK_USER_STORAGE_MISSING:-0}" = 0 ] || exit 1
+      printf '%s\n' '12:84 1000:1000 700 directory'
+      exit 0
+    fi
     if [ "$1" = pidof ] && [ "$2" = audioserver ]; then
       printf '%s\n' "${MOCK_AUDIO_PID-237}"
       exit 0
@@ -670,6 +678,18 @@ chmod +x "$tmp/docker"
 PATH="$tmp:$PATH" MOCK_SDK=35 "$script_dir/assert-runtime.sh" android15 >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=34 "$script_dir/assert-runtime.sh" android14 >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=36 "$script_dir/assert-runtime.sh" android16 >/dev/null
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_USER_STORAGE_ALIAS='12:41 1000:1000 771 directory' \
+    "$script_dir/assert-runtime.sh" android16-unbound-storage >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted an unbound Android 16 user 0 alias' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 user 0 storage roots or Settings app data are invalid' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_USER_STORAGE_MISSING=1 \
+    "$script_dir/assert-runtime.sh" android16-missing-settings-storage >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted missing Android 16 Settings app data' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 user 0 storage roots or Settings app data are invalid' "$tmp/error"
 if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_ANGLE_SELECTOR= \
     "$script_dir/assert-runtime.sh" missing-angle >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted Android 16 without the ANGLE selector' >&2

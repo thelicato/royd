@@ -1,0 +1,80 @@
+diff --git a/system/vold/Utils.cpp b/system/vold/Utils.cpp
+--- a/system/vold/Utils.cpp
++++ b/system/vold/Utils.cpp
+@@ -31,8 +31,10 @@
+ #include <logwrap/logwrap.h>
+ #include <private/android_filesystem_config.h>
+ #include <private/android_projectid_config.h>
++#include <selinux/selinux.h>
+
+ #include <dirent.h>
++#include <errno.h>
+ #include <fcntl.h>
+ #include <linux/fs.h>
+ #include <linux/posix_acl.h>
+@@ -450,6 +452,25 @@
+     return 0;
+ }
+
++bool CanPrepareDirWithoutSelinuxContext() {
++    const int context_error = errno;
++    if (context_error != EINVAL) return false;
++
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || container[0] != '1' || container[1] != '\0') return false;
++
++    const bool unavailable = access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT &&
++                             is_selinux_enabled() == 0;
++    if (unavailable) {
++        static std::once_flag reported;
++        std::call_once(reported, [] {
++            LOG(INFO) << "ROYD: preparing user storage without an unavailable kernel SELinux context";
++        });
++    }
++    errno = context_error;
++    return unavailable;
++}
++
+ status_t PrepareDir(const std::string& path, mode_t mode, uid_t uid, gid_t gid,
+                     unsigned int attrs) {
+     std::lock_guard<std::mutex> lock(kSecurityLock);
+@@ -460,7 +481,7 @@
+
+     if (selabel_lookup(sehandle, &tmp_secontext, cpath, S_IFDIR) == 0) {
+         secontext.reset(tmp_secontext);
+-        if (setfscreatecon(secontext.get()) != 0) {
++        if (setfscreatecon(secontext.get()) != 0 && !CanPrepareDirWithoutSelinuxContext()) {
+             LOG(ERROR) << "Failed to setfscreatecon for directory " << path;
+             return -EINVAL;
+         }
+diff --git a/system/vold/Utils.h b/system/vold/Utils.h
+--- a/system/vold/Utils.h
++++ b/system/vold/Utils.h
+@@ -72,6 +72,9 @@
+ int PrepareAppDirFromRoot(const std::string& path, const std::string& root, int appUid,
+                           bool fixupExisting);
+
++// Check whether the current directory setfscreatecon failure is an unavailable kernel context.
++bool CanPrepareDirWithoutSelinuxContext();
++
+ /* fs_prepare_dir wrapper that creates with SELinux context */
+ status_t PrepareDir(const std::string& path, mode_t mode, uid_t uid, gid_t gid,
+                     unsigned int attrs = 0);
+diff --git a/system/vold/vold_prepare_subdirs.cpp b/system/vold/vold_prepare_subdirs.cpp
+--- a/system/vold/vold_prepare_subdirs.cpp
++++ b/system/vold/vold_prepare_subdirs.cpp
+@@ -71,8 +71,12 @@
+             secontext.reset(tmp_secontext);
+         }
+         if (setfscreatecon(secontext.get()) != 0) {
+-            LOG(ERROR) << "Failed to setfscreatecon for directory " << path;
+-            return false;
++            if (!android::vold::CanPrepareDirWithoutSelinuxContext()) {
++                LOG(ERROR) << "Failed to setfscreatecon for directory " << path;
++                return false;
++            }
++            // No context was applied, so there is no label to verify or restore below.
++            secontext.reset();
+         }
+     } else if (errno == ENOENT) {
+         LOG(DEBUG) << "No selabel defined for directory " << path;

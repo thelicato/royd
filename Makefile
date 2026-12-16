@@ -6,7 +6,7 @@
 .PHONY: android15-installd-app-data-container-test
 .PHONY: android15-logd-scheduling-container-test
 .PHONY: android15-netbpfload-container-test android16-netbpfload-container-test android16-netd-cgroup-container-test
-.PHONY: android15-memfd-container-test android16-memfd-container-test
+.PHONY: android15-memfd-container-test android16-memfd-container-test android16-vold-user-storage-test
 .PHONY: android15-netd-iptables-container-test
 .PHONY: android15-clat-bpf-container-test
 .PHONY: android15-network-stats-rcu-container-test
@@ -546,6 +546,9 @@ android15-memfd-container-test:
 
 android16-memfd-container-test:
 	./android/scripts/android16-memfd-container-test.sh
+
+android16-vold-user-storage-test:
+	./android/scripts/android16-vold-user-storage-test.sh
 
 .PHONY: android15-mediaextractor-memfd-container-test
 android15-mediaextractor-memfd-container-test:

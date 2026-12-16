@@ -39,6 +39,8 @@ Android 16's [memory setup](../android/patches/android-16.0.0_r4/0016-libprocess
 
 Android 16 selects sealed memfd at post-fs-data. When the container gate applies, libcutils accepts a host without ashmem compatibility ioctls after it verifies memfd creation, sizing and sealing. The container requests non-executable memfd descriptors.
 
+Android 16 vold prepares user storage when the kernel lacks SELinux. Only a directory context operation that returns `EINVAL` inside the container gate can continue without applying a label. Android retains its user-storage ownership, modes, encryption policy and app-data mount setup.
+
 Android 16 [netd uses this delegated subtree](../android/patches/android-16.0.0_r4/0022-connectivity-use-private-container-bpf-cgroup.patch) for its network BPF programs when the container gate applies. It checks the OCI cgroup domain and PID 1's membership before opening the attachment target. Any program load, attachment or verification failure remains fatal to netd startup.
 
 Android 16's [device coldboot](../android/patches/android-16.0.0_r4/0017-ueventd-discover-container-apex-devices-without-host-replay.patch) reads kernel registration metadata for APEX controls and loop devices. It handles live loop and device-mapper events for the container's `/dev`. Discovery leaves host sysfs ownership, modes and event controls alone.

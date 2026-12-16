@@ -44,6 +44,7 @@ run ./android/scripts/android16-netbpfload-container-test.sh
 run ./android/scripts/android16-netd-cgroup-container-test.sh
 run ./android/scripts/android15-memfd-container-test.sh
 run ./android/scripts/android16-memfd-container-test.sh
+run ./android/scripts/android16-vold-user-storage-test.sh
 run ./android/scripts/android15-mediaextractor-memfd-container-test.sh
 run ./android/scripts/android15-netd-iptables-container-test.sh
 run ./android/scripts/android15-interface-accounting-container-test.sh

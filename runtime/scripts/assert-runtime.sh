@@ -123,6 +123,23 @@ assert_property() {
 }
 
 assert_property sys.boot_completed 1
+if [ "$sdk" = 36 ]; then
+  # User 0's credential-encrypted storage is a bind alias of /data/data.
+  # Its separate device-encrypted root backs providers available before unlock.
+  if ! storage=$(docker exec "$container" stat -Lc '%d:%i %u:%g %a %F' \
+      /data/data /data/user/0 /data/user_de/0 /data/user_de/0/com.android.providers.settings) ||
+      ! printf '%s\n' "$storage" | awk '
+        $1 !~ /^[0-9]+:[0-9]+$/ || NF != 4 || $4 != "directory" { invalid = 1 }
+        NR <= 3 && ($2 != "1000:1000" || $3 != "771") { invalid = 1 }
+        NR == 1 { data = $1 }
+        NR == 2 && $1 != data { invalid = 1 }
+        NR == 3 && $1 == data { invalid = 1 }
+        END { exit invalid || NR != 4 }
+      '; then
+    printf 'error: Android 16 user 0 storage roots or Settings app data are invalid in %s\n' "$container" >&2
+    exit 1
+  fi
+fi
 assert_property ro.config.low_ram "$resource_low_ram"
 assert_property init.svc.royd-logcat running
 assert_property init.svc.adbd running
