@@ -300,7 +300,7 @@ case "$1" in
           ;;
         jobscheduler|uimode|activity|sensor_privacy|media.audio_flinger|media.audio_policy|stats|gpu|\
         suspend_control|suspend_control_internal|android.system.suspend.ISystemSuspend/default|\
-        android.hardware.power.IPower/default|performance_hint|netd)
+        android.hardware.power.IPower/default|performance_hint|netd|netstats)
           [ "${MOCK_BAD_REQUIRED_SERVICE:-}" = "$3" ] && \
             printf 'Service %s: not found\n' "$3" || \
             printf 'Service %s: found\n' "$3"
@@ -692,7 +692,7 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_USER_STORAGE_MISSING=1 \
   exit 1
 fi
 grep -Fq 'Android 16 user 0 storage roots or Settings app data are invalid' "$tmp/error"
-for service in android.hardware.power.IPower/default performance_hint netd; do
+for service in android.hardware.power.IPower/default performance_hint netd netstats; do
   if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_REQUIRED_SERVICE="$service" \
       "$script_dir/assert-runtime.sh" android16-missing-service >"$tmp/error" 2>&1; then
     printf 'error: runtime assertion accepted missing Android 16 service %s\n' "$service" >&2

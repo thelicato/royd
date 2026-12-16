@@ -1,0 +1,61 @@
+diff --git a/packages/modules/Connectivity/service/jni/com_android_server_connectivity_ClatCoordinator.cpp b/packages/modules/Connectivity/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+--- a/packages/modules/Connectivity/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
++++ b/packages/modules/Connectivity/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+@@ -22,12 +22,16 @@
+ #include <linux/if_packet.h>
+ #include <linux/if_tun.h>
+ #include <linux/ioctl.h>
++#include <linux/magic.h>
+ #include <log/log.h>
+ #include <nativehelper/JNIHelp.h>
+ #include <net/if.h>
+ #include <spawn.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
++#include <sys/vfs.h>
+ #include <sys/wait.h>
+ #include <sys/xattr.h>
+ #include <string>
+@@ -53,6 +57,19 @@
+
+ static bool fatal = false;
+
++static bool isUnavailableClatBpfLabel(const char* path, int error) {
++    if (error != EOPNOTSUPP) return false;
++
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || strcmp(container, "1") != 0 ||
++        access("/sys/fs/selinux/enforce", F_OK) != -1 || errno != ENOENT) {
++        return false;
++    }
++
++    struct statfs fs;
++    return statfs(path, &fs) == 0 && fs.f_type == BPF_FS_MAGIC;
++}
++
+ #define ALOGF(s ...) do { ALOGE(s); fatal = true; } while(0)
+
+ enum verify { VERIFY_DIR, VERIFY_BIN, VERIFY_PROG, VERIFY_MAP_RO, VERIFY_MAP_RW };
+@@ -70,9 +87,18 @@
+
+     char b[255] = {};
+     int v = lgetxattr(path, "security.selinux", &b, sizeof(b));
+-    if (v < 0) ALOGF("lgetxattr '%s' errno=%d", path, errno);
+-    if (strncmp(ctxt, b, sizeof(b))) ALOGF("context of '%s' is '%s' != '%s'", path, b, ctxt);
++    const int labelError = errno;
++    if (v < 0 && isUnavailableClatBpfLabel(path, labelError)) {
++        static const bool reported = [] {
++            ALOGW("ROYD: kernel SELinux labels are unavailable on CLAT BPF files");
++            return true;
++        }();
++        (void)reported;
++    } else {
++        if (v < 0) ALOGF("lgetxattr '%s' errno=%d", path, labelError);
++        if (strncmp(ctxt, b, sizeof(b))) ALOGF("context of '%s' is '%s' != '%s'", path, b, ctxt);
++    }
+
+     int fd = -1;
+
+     switch (vtype) {

@@ -48,6 +48,7 @@ run ./android/scripts/android16-vold-user-storage-test.sh
 run ./android/scripts/android15-mediaextractor-memfd-container-test.sh
 run ./android/scripts/android15-netd-iptables-container-test.sh
 run ./android/scripts/android16-netd-iptables-container-test.sh
+run ./android/scripts/android16-clat-bpf-label-test.sh
 run ./android/scripts/android15-interface-accounting-container-test.sh
 run ./android/scripts/android15-global-alert-container-test.sh
 run ./android/scripts/android15-interface-quota-container-test.sh
