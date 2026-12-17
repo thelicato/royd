@@ -136,6 +136,10 @@ ROYD_ANDROID_VERSION=14 "$script_dir/install-royd.sh" "$work" standard >/dev/nul
 ROYD_ANDROID_VERSION=16 "$script_dir/install-royd.sh" "$work" standard >/dev/null
 grep -Fxq 'PRODUCT_VENDOR_PROPERTIES += media.c2.hal.selection=aidl' \
   "$work/vendor/royd/version.mk" || fail 'Android 16 Codec2 clients do not select AIDL'
+grep -Fxq 'PRODUCT_VENDOR_PROPERTIES += debug.stagefright.c2inputsurface=-1' \
+  "$work/vendor/royd/version.mk" || fail 'Android 16 software graphics omits the local AIDL input surface'
+grep -Fxq 'PRODUCT_VENDOR_PROPERTIES += debug.stagefright.c2-poolmask=786432' \
+  "$work/vendor/royd/version.mk" || fail 'Android 16 software graphics omits the gralloc-backed Codec2 pool'
 grep -Fxq '$(call inherit-product, frameworks/native/build/phone-hdpi-512-dalvik-heap.mk)' \
   "$work/device/royd/container_version.mk" || fail 'Android 16 product omits its low-memory Dalvik heap profile'
 grep -Fxq 'PRODUCT_COPY_FILES += frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml' \
@@ -181,5 +185,11 @@ assert [
     ("aidl", "android.hardware.graphics.composer3", "4", "IComposer/default"),
 ]
 PY
+
+ROYD_ANDROID_VERSION=16 ROYD_HAL_PROFILE=headless "$script_dir/install-royd.sh" "$work" standard >/dev/null
+if grep -Eq '^PRODUCT_VENDOR_PROPERTIES \+= debug\.stagefright\.c2(inputsurface|-poolmask)=' \
+    "$work/vendor/royd/version.mk"; then
+  fail 'Android 16 headless unexpectedly selects graphical Codec2 settings'
+fi
 
 printf '%s\n' 'Android VINTF foundation contract test passed'

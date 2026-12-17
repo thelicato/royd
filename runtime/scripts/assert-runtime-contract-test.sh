@@ -13,6 +13,10 @@ case "${MOCK_SDK:-}" in
   35|36) aidl_graphics=1 ;;
   *) aidl_graphics=0 ;;
 esac
+case "${MOCK_SDK:-}:${ROYD_HAL_PROFILE:-graphical}:${ROYD_GRAPHICS_BACKEND:-software}" in
+  35:*:*|36:graphical:software) local_codec2_buffers=1 ;;
+  *) local_codec2_buffers=0 ;;
+esac
 
 case "$1" in
   inspect)
@@ -146,7 +150,7 @@ case "$1" in
         debug.stagefright.c2inputsurface)
           if [ "${MOCK_BAD_INPUT_SURFACE:-0}" = 1 ]; then
             value=
-          elif [ "$MOCK_SDK" = 35 ]; then
+          elif [ "$local_codec2_buffers" = 1 ]; then
             value=-1
           else
             value=
@@ -155,7 +159,7 @@ case "$1" in
         debug.stagefright.c2-poolmask)
           if [ "${MOCK_BAD_POOL_MASK:-0}" = 1 ]; then
             value=327680
-          elif [ "$MOCK_SDK" = 35 ]; then
+          elif [ "$local_codec2_buffers" = 1 ]; then
             value=786432
           else
             value=
@@ -779,6 +783,18 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_CODEC2_HAL=hidl \
   exit 1
 fi
 grep -Fq 'media.c2.hal.selection expected aidl' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_INPUT_SURFACE=1 \
+    "$script_dir/assert-runtime.sh" android16-codec-input-surface >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted Android 16 without the local AIDL input surface' >&2
+  exit 1
+fi
+grep -Fq 'debug.stagefright.c2inputsurface expected -1' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_POOL_MASK=1 \
+    "$script_dir/assert-runtime.sh" android16-codec-pool >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted Android 16 without the gralloc-backed Codec2 pool' >&2
+  exit 1
+fi
+grep -Fq 'debug.stagefright.c2-poolmask expected 786432' "$tmp/error"
 if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_VMAP_CONFIG_ABORT=1 \
     "$script_dir/assert-runtime.sh" android16-vmap-abort >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted a retained Android 16 VMAP stack abort' >&2

@@ -170,6 +170,10 @@ if [ "$sdk" = 36 ]; then
   assert_property init.svc.vendor.power-default running
   assert_property init.svc.netd running
   assert_property media.c2.hal.selection aidl
+  if [ "$hal_profile:$graphics_backend" = graphical:software ]; then
+    assert_property debug.stagefright.c2inputsurface -1
+    assert_property debug.stagefright.c2-poolmask 786432
+  fi
   if ! policy_rules=$(docker exec "$container" ip -4 rule show) ||
       ! printf '%s\n' "$policy_rules" | awk '
         $1 == "31999:" { entries++; if ($2 == "from" && $3 == "all" && $4 == "lookup" && $5 == "main" && NF == 5) fallback++ }
