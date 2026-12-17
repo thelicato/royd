@@ -214,6 +214,8 @@ fi
 if [ -n "$codec2_hal" ]; then
   printf 'ROYD_CODEC2_HAL := %s\n' "$codec2_hal" >> "$vendor_dst/version.mk"
   printf 'PRODUCT_VENDOR_PROPERTIES += media.c2.hal.selection=%s\n' "$codec2_hal" >> "$vendor_dst/version.mk"
+fi
+if [ "$ANDROID_VERSION" = 15 ] && [ -n "$codec2_hal" ]; then
   printf 'PRODUCT_VENDOR_PROPERTIES += debug.stagefright.c2inputsurface=-1\n' >> "$vendor_dst/version.mk"
   # Keep BufferQueue pools and replace the unavailable ION/dma-buf-heap linear
   # pool with AOSP's gralloc-backed BLOB allocator (bits 18 and 19).

@@ -120,6 +120,7 @@ case "$1" in
         init.svc.keystore2) value=running ;;
         ro.build.version.security_patch) value=2025-12-05 ;;
         ro.vendor.build.security_patch) value=${MOCK_VENDOR_PATCH-2025-12-05} ;;
+        media.c2.hal.selection) value=${MOCK_CODEC2_HAL-aidl} ;;
         init.svc.netd)
           [ "${MOCK_BAD_NETD:-0}" = 1 ] && value=restarting || value=running
           ;;
@@ -322,7 +323,7 @@ case "$1" in
         jobscheduler|uimode|activity|sensor_privacy|media.audio_flinger|media.audio_policy|stats|gpu|\
         suspend_control|suspend_control_internal|android.system.suspend.ISystemSuspend/default|\
         android.hardware.power.IPower/default|performance_hint|netd|netstats|\
-        android.system.keystore2.IKeystoreService/default)
+        android.system.keystore2.IKeystoreService/default|android.hardware.media.c2.IComponentStore/software)
           [ "${MOCK_BAD_REQUIRED_SERVICE:-}" = "$3" ] && \
             printf 'Service %s: not found\n' "$3" || \
             printf 'Service %s: found\n' "$3"
@@ -783,7 +784,8 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_TETHER_COUNTER_FAILURE=1 \
 fi
 grep -Fq 'Android 16 runtime failure history check failed' "$tmp/error"
 for service in android.hardware.power.IPower/default performance_hint netd netstats \
-    android.system.keystore2.IKeystoreService/default; do
+    android.system.keystore2.IKeystoreService/default \
+    android.hardware.media.c2.IComponentStore/software; do
   if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_REQUIRED_SERVICE="$service" \
       "$script_dir/assert-runtime.sh" android16-missing-service >"$tmp/error" 2>&1; then
     printf 'error: runtime assertion accepted missing Android 16 service %s\n' "$service" >&2

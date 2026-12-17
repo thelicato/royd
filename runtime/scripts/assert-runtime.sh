@@ -169,6 +169,7 @@ if [ "$sdk" = 36 ]; then
   fi
   assert_property init.svc.vendor.power-default running
   assert_property init.svc.netd running
+  assert_property media.c2.hal.selection aidl
   if ! policy_rules=$(docker exec "$container" ip -4 rule show) ||
       ! printf '%s\n' "$policy_rules" | awk '
         $1 == "31999:" { entries++; if ($2 == "from" && $3 == "all" && $4 == "lookup" && $5 == "main" && NF == 5) fallback++ }
@@ -201,7 +202,8 @@ if [ "$sdk" = 36 ]; then
     fi
   done
   for required_service in android.hardware.power.IPower/default performance_hint netd netstats \
-      android.system.keystore2.IKeystoreService/default; do
+      android.system.keystore2.IKeystoreService/default \
+      android.hardware.media.c2.IComponentStore/software; do
     if ! service_status=$(docker exec "$container" service check "$required_service") ||
         [ "$service_status" != "Service $required_service: found" ]; then
       printf 'error: Android 16 required service %s is unavailable in %s\n' "$required_service" "$container" >&2
