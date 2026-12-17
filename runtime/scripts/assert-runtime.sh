@@ -124,6 +124,18 @@ assert_property() {
 
 assert_property sys.boot_completed 1
 if [ "$sdk" = 36 ]; then
+  if [ "$hal_profile" = graphical ]; then
+    appwidget_status=$(docker exec "$container" service check appwidget 2>/dev/null | tr -d '\r')
+    if [ "$appwidget_status" != 'Service appwidget: found' ]; then
+      printf 'error: Android 16 AppWidget service is unavailable in %s\n' "$container" >&2
+      exit 1
+    fi
+    if ! docker exec "$container" pm list features 2>/dev/null |
+        grep -Fxq 'feature:android.software.app_widgets'; then
+      printf 'error: Android 16 app-widget feature is not declared in %s\n' "$container" >&2
+      exit 1
+    fi
+  fi
   if ! system_ui=$(docker exec "$container" pidof com.android.systemui) || [ -z "$system_ui" ]; then
     printf 'error: Android 16 SystemUI process is unavailable in %s\n' "$container" >&2
     exit 1

@@ -134,6 +134,8 @@ ROYD_ANDROID_VERSION=14 "$script_dir/install-royd.sh" "$work" standard >/dev/nul
   fail 'Android 14 unexpectedly selected Android 15 Dalvik heap policy'
 
 ROYD_ANDROID_VERSION=16 "$script_dir/install-royd.sh" "$work" standard >/dev/null
+grep -Fxq 'PRODUCT_COPY_FILES += frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml' \
+  "$work/vendor/royd/version.mk" || fail 'Android 16 graphical product omits the stock AppWidget feature'
 grep -Fxq 'VENDOR_SECURITY_PATCH = $(PLATFORM_SECURITY_PATCH)' \
   "$work/device/royd/BoardConfigVersion.mk" || fail 'Android 16 vendor patch level is not bound to the platform release'
 manifest_rel=vintf/manifest-16.xml

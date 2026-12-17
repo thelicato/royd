@@ -711,6 +711,12 @@ chmod +x "$tmp/docker"
 PATH="$tmp:$PATH" MOCK_SDK=35 "$script_dir/assert-runtime.sh" android15 >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=34 "$script_dir/assert-runtime.sh" android14 >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=36 "$script_dir/assert-runtime.sh" android16 >/dev/null
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_APPWIDGET=1 \
+    "$script_dir/assert-runtime.sh" android16-missing-appwidget >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted Android 16 graphical without AppWidget' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 AppWidget service is unavailable' "$tmp/error"
 if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_NO_SYSTEM_UI=1 \
     "$script_dir/assert-runtime.sh" android16-missing-systemui >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted missing Android 16 SystemUI' >&2
