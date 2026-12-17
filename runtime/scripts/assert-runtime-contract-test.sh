@@ -120,7 +120,6 @@ case "$1" in
         init.svc.keystore2) value=running ;;
         ro.build.version.security_patch) value=2025-12-05 ;;
         ro.vendor.build.security_patch) value=${MOCK_VENDOR_PATCH-2025-12-05} ;;
-        media.c2.hal.selection) value=${MOCK_CODEC2_HAL-aidl} ;;
         init.svc.netd)
           [ "${MOCK_BAD_NETD:-0}" = 1 ] && value=restarting || value=running
           ;;
@@ -137,7 +136,13 @@ case "$1" in
           [ "${MOCK_BAD_SHADER_PRIMING:-0}" = 1 ] && value=true || value=false
           ;;
         service.adb.tcp.port) value=5555 ;;
-        media.c2.hal.selection) [ "$MOCK_SDK" = 35 ] && value=aidl || value= ;;
+        media.c2.hal.selection)
+          case "$MOCK_SDK" in
+            35) value=aidl ;;
+            36) value=${MOCK_CODEC2_HAL-aidl} ;;
+            *) value= ;;
+          esac
+          ;;
         debug.stagefright.c2inputsurface)
           if [ "${MOCK_BAD_INPUT_SURFACE:-0}" = 1 ]; then
             value=
@@ -765,6 +770,12 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_VENDOR_PATCH= \
   exit 1
 fi
 grep -Fq 'ro.vendor.build.security_patch expected 2025-12-05' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_CODEC2_HAL=hidl \
+    "$script_dir/assert-runtime.sh" android16-hidl-codec >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted Android 16 selecting HIDL Codec2' >&2
+  exit 1
+fi
+grep -Fq 'media.c2.hal.selection expected aidl' "$tmp/error"
 if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_VMAP_CONFIG_ABORT=1 \
     "$script_dir/assert-runtime.sh" android16-vmap-abort >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted a retained Android 16 VMAP stack abort' >&2
