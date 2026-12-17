@@ -1,0 +1,42 @@
+diff --git a/system/core/init/property_service.cpp b/system/core/init/property_service.cpp
+--- a/system/core/init/property_service.cpp
++++ b/system/core/init/property_service.cpp
+@@ -1215,6 +1215,38 @@
+     }
+
+     initialize_microdroid_properties(&properties);
++
++    const char* royd_container = getenv("ROYD_CONTAINER");
++    if (royd_container != nullptr && strcmp(royd_container, "1") == 0 &&
++        access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT &&
++        is_selinux_enabled() == 0) {
++        constexpr const char* kRoydResourceFile = "/royd-resource.prop";
++        constexpr const char* kRoydResourceProperties[] = {
++                "ro.vendor.royd.resource_profile",
++                "ro.config.low_ram",
++                "ro.config.per_app_memcg",
++                "dalvik.vm.heapstartsize",
++                "dalvik.vm.heapgrowthlimit",
++                "dalvik.vm.heapsize",
++                "dalvik.vm.heaptargetutilization",
++                "dalvik.vm.heapminfree",
++                "dalvik.vm.heapmaxfree",
++        };
++        std::map<std::string, std::string> resource_properties;
++        if (auto result = load_properties_from_file(kRoydResourceFile, nullptr, &resource_properties);
++            !result.ok()) {
++            LOG(FATAL) << result.error();
++        }
++        // The entrypoint selects a resource profile. Only those properties have precedence
++        // over the partition defaults before init publishes read-only properties.
++        for (const char* name : kRoydResourceProperties) {
++            const auto value = resource_properties.find(name);
++            CHECK(value != resource_properties.end() && !value->second.empty())
++                    << "Missing royd resource property " << name;
++            properties[name] = value->second;
++        }
++    }
++
+     for (const auto& [name, value] : properties) {
+         std::string error;
+         if (PropertySetNoSocket(name, value, &error) != PROP_SUCCESS) {

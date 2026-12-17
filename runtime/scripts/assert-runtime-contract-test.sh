@@ -411,6 +411,9 @@ case "$1" in
     if [ "${MOCK_TETHER_COUNTER_FAILURE:-0}" = 1 ]; then
       printf '%s\n' 'netd: tetherGetStats() failed to fetch tether stats (0): -1'
     fi
+    if [ "${MOCK_ANDROID16_UI_CRASH:-0}" = 1 ]; then
+      printf '%s\n' 'I am_crash: [42,0,com.android.systemui,818462221,java.lang.OutOfMemoryError,allocation failed]'
+    fi
     if [ -n "${MOCK_CONNECTED_STATE:-}" ] && [ -f "$MOCK_CONNECTED_STATE" ]; then
       case "${MOCK_CONNECTED_POST_ERROR:-}" in
         crash) printf '%s\n' 'am_crash: [0,1365,com.android.settings,0,java.lang.NullPointerException,missing Bluetooth adapter]' ;;
@@ -764,6 +767,12 @@ grep -Fq 'ro.vendor.build.security_patch expected 2025-12-05' "$tmp/error"
 if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_VMAP_CONFIG_ABORT=1 \
     "$script_dir/assert-runtime.sh" android16-vmap-abort >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted a retained Android 16 VMAP stack abort' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 runtime failure history check failed' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_ANDROID16_UI_CRASH=1 \
+    "$script_dir/assert-runtime.sh" android16-recovered-systemui-crash >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted a retained Android 16 SystemUI crash' >&2
   exit 1
 fi
 grep -Fq 'Android 16 runtime failure history check failed' "$tmp/error"

@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+container=${1:-royd}
+history=$(mktemp)
+trap 'rm -f "$history"' EXIT HUP INT TERM
+if ! docker logs "$container" >"$history" 2>&1; then
+  printf 'error: could not read Android 16 runtime failure history in %s\n' "$container" >&2
+  exit 1
+fi
+
+status=0
+grep -E \
+  -e 'Check failed: result == OK Kernel configs could not be fetched' \
+  -e 'failed to fetch tether stats' \
+  -e '\*\*\* FATAL EXCEPTION IN SYSTEM PROCESS' \
+  -e 'am_crash[[:space:]]*: \[[^,]+,[^,]+,(system_server|com\.android\.(launcher3|systemui|settings)),' \
+  -e '(^|[[:space:]])(am_anr[[:space:]]*:|WindowManager[[:space:]]*: ANR in |ActivityManager[[:space:]]*: ANR in |InputDispatcher[[:space:]]*: Window .* is unresponsive:)' \
+  "$history" || status=$?
+if [ "$status" -ne 1 ]; then
+  printf 'error: Android 16 runtime failure history check failed in %s\n' "$container" >&2
+  exit 1
+fi

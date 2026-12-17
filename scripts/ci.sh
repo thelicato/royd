@@ -72,6 +72,7 @@ run ./android/scripts/android16-oci-network-route-test.sh
 run ./android/scripts/android15-cgroup-v2-container-test.sh
 run ./android/scripts/android15-cgroup-delegation-container-test.sh
 run ./android/scripts/android16-cgroup-delegation-test.sh
+run ./android/scripts/android16-resource-profile-container-test.sh
 run ./android/scripts/android15-dropbox-boot-container-test.sh
 run ./android/scripts/android15-tether-stats-container-test.sh
 run ./android/scripts/android15-inet-diag-container-test.sh

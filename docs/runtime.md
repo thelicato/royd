@@ -53,6 +53,8 @@ Android 16's CLAT startup check accepts an unsupported SELinux xattr only on the
 
 Android 16 init gives `/metadata/aconfig` a restricted, writable bind mount when the directory is on the container root mount. This lets stock aconfigd finish initialising the built image's flag maps after the root becomes read-only. An explicitly mounted metadata filesystem keeps its own storage and mount policy.
 
+Android 16 init reads the entrypoint's resource-profile properties before publishing boot defaults. The low-memory profile uses the AOSP 512 MB-class Dalvik preset and retains per-app memory cgroups.
+
 Android 16 Zygote preserves app-data tmpfs and bind isolation when kernel labels are unavailable. Under the container gate, a directory label lookup that returns `ENODATA` omits the corresponding relabel operation. Successful lookups and other errors retain their stock handling.
 
 Android 16's [device coldboot](../android/patches/android-16.0.0_r4/0017-ueventd-discover-container-apex-devices-without-host-replay.patch) reads kernel registration metadata for APEX controls and loop devices. It handles live loop and device-mapper events for the container's `/dev`. Discovery leaves host sysfs ownership, modes and event controls alone.

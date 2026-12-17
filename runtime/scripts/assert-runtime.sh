@@ -122,8 +122,20 @@ assert_property() {
   fi
 }
 
+assert_resource_properties() {
+  assert_property ro.vendor.royd.resource_profile "$resource_profile"
+  assert_property ro.config.per_app_memcg true
+  assert_property dalvik.vm.heapstartsize "$resource_heap_start"
+  assert_property dalvik.vm.heapgrowthlimit "$resource_heap_growth"
+  assert_property dalvik.vm.heapsize "$resource_heap_size"
+  assert_property dalvik.vm.heaptargetutilization 0.75
+  assert_property dalvik.vm.heapminfree 512k
+  assert_property dalvik.vm.heapmaxfree "$resource_heap_max_free"
+}
+
 assert_property sys.boot_completed 1
 if [ "$sdk" = 36 ]; then
+  assert_resource_properties
   if [ "$hal_profile" = graphical ]; then
     appwidget_status=$(docker exec "$container" service check appwidget 2>/dev/null | tr -d '\r')
     if [ "$appwidget_status" != 'Service appwidget: found' ]; then
@@ -196,16 +208,7 @@ if [ "$sdk" = 36 ]; then
       exit 1
     fi
   done
-  if ! (
-    history=$(mktemp) || exit 1
-    trap 'rm -f "$history"' EXIT
-    docker logs "$container" >"$history" 2>&1 || exit 1
-    ! grep -F -e 'Check failed: result == OK Kernel configs could not be fetched' \
-      -e 'failed to fetch tether stats' "$history"
-  ); then
-    printf 'error: Android 16 runtime failure history check failed in %s\n' "$container" >&2
-    exit 1
-  fi
+  "$script_dir/assert-android16-log-history.sh" "$container"
 fi
 assert_property ro.config.low_ram "$resource_low_ram"
 assert_property init.svc.royd-logcat running
@@ -349,14 +352,7 @@ if [ "$sdk" = 35 ]; then
       exit 1
     fi
   done
-  assert_property ro.vendor.royd.resource_profile "$resource_profile"
-  assert_property ro.config.per_app_memcg true
-  assert_property dalvik.vm.heapstartsize "$resource_heap_start"
-  assert_property dalvik.vm.heapgrowthlimit "$resource_heap_growth"
-  assert_property dalvik.vm.heapsize "$resource_heap_size"
-  assert_property dalvik.vm.heaptargetutilization 0.75
-  assert_property dalvik.vm.heapminfree 512k
-  assert_property dalvik.vm.heapmaxfree "$resource_heap_max_free"
+  assert_resource_properties
   assert_property init.svc.netd running
   assert_property init.svc.statsd running
   assert_property init.svc.lmkd running

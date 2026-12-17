@@ -523,6 +523,10 @@ android16-keystore2-container-test:
 android16-debug-kernel-config-container-test:
 	python3 ./android/scripts/android16-debug-kernel-config-container-test.py
 
+.PHONY: android16-resource-profile-container-test
+android16-resource-profile-container-test:
+	./android/scripts/android16-resource-profile-container-test.sh
+
 android15-zygote-app-data-container-test:
 	./android/scripts/android15-zygote-app-data-container-test.sh
 

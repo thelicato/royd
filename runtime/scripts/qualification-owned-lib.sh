@@ -45,6 +45,10 @@ qualification_reports() {
 }
 
 qualification_post_history() {
+  if [ "$android_version" = 16 ]; then
+    "$script_dir/assert-android16-log-history.sh" "$container_id"
+    return
+  fi
   [ "$android_version" = 15 ] || return 0
   "$script_dir/assert-android15-log-history.sh" "$container_id" "$graphics_backend" "$hal_profile" || return 1
   "$script_dir/assert-app-responsiveness.sh" "$container_id"
