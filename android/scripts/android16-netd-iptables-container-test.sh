@@ -96,3 +96,97 @@ grep -Fq '        exit(1);' "$input"
 grep -Fq 'RouteController::Init(NetworkController::LOCAL_NET_ID)' "$input"
 ! grep -Eq '^-[^-].*(exit\(|RouteController::Init|XfrmController::Init|initIptablesRules)' "$input"
 printf '%s\n' 'Android 16 netd legacy filter provider gate and fatal stock failure contracts passed'
+
+tether_patch="$root/android/patches/android-16.0.0_r4/0033-netd-skip-unused-legacy-tether-counters.patch"
+cat >"$tmp/tether.cpp" <<'CPP'
+#include <cassert>
+#include <cerrno>
+#include <initializer_list>
+#include <string>
+#include <vector>
+
+enum IptablesTarget { V4, V6 };
+static constexpr char GET_TETHER_STATS_COMMAND[] = "tether stats";
+static bool providersAbsent;
+static unsigned providerProbes, restores, parses;
+static int queryError[2], parseError[2];
+
+static bool RoydLegacyFilterProvidersAbsent() {
+    ++providerProbes;
+    return providersAbsent;
+}
+
+template <typename T> struct StatusOr {
+    StatusOr(T result) : data(result), error(0) {}
+    StatusOr(int status) : error(status) {}
+    T data;
+    int error;
+};
+
+static int statusFromErrno(int error, const std::string&) { return error; }
+template <typename... Args>
+static std::string StringPrintf(const char*, Args...) { return {}; }
+
+class TetherController {
+  public:
+    using TetherStatsList = std::vector<int>;
+    StatusOr<TetherStatsList> getTetherStats();
+    std::vector<int> mFwdIfaces, mForwardingRequests, mInterfaces, mDnsForwarders;
+    int mDaemonPid = 0, mDnsNetId = 0;
+
+  private:
+    int iptablesRestoreFunction(IptablesTarget target, const char* command, std::string* output) {
+        assert(command == GET_TETHER_STATS_COMMAND);
+        assert(target == restores++);
+        *output = std::to_string(target);
+        return queryError[target];
+    }
+    int addForwardChainStats(TetherStatsList& stats, const std::string& data, std::string&) {
+        const unsigned target = std::stoul(data);
+        assert(target == parses++);
+        stats.push_back(target);
+        return parseError[target];
+    }
+};
+CPP
+awk '
+  /^ StatusOr<TetherController::TetherStatsList> TetherController::getTetherStats\(\)/ { capture = 1 }
+  capture && !/^-/ { print substr($0, 2) }
+  capture && /^ }/ { exit }
+' "$tether_patch" >>"$tmp/tether.cpp"
+cat >>"$tmp/tether.cpp" <<'CPP'
+int main() {
+    for (unsigned state = 0; state < 64; ++state)
+    for (const bool absent : {false, true})
+    for (const int failure : {-1, 0, 1, 2, 3}) {
+        TetherController controller;
+        if (state & 1) controller.mFwdIfaces.push_back(1);
+        if (state & 2) controller.mForwardingRequests.push_back(1);
+        if (state & 4) controller.mInterfaces.push_back(1);
+        if (state & 8) controller.mDaemonPid = 1;
+        if (state & 16) controller.mDnsNetId = 1;
+        if (state & 32) controller.mDnsForwarders.push_back(1);
+        providersAbsent = absent;
+        providerProbes = restores = parses = 0;
+        queryError[0] = failure == 0 ? -EPERM : 0;
+        queryError[1] = failure == 1 ? -EPERM : 0;
+        parseError[0] = failure == 2 ? -EINVAL : 0;
+        parseError[1] = failure == 3 ? -EINVAL : 0;
+
+        const auto result = controller.getTetherStats();
+        assert(providerProbes == (state == 0));
+        if (state == 0 && absent) {
+            assert(result.error == 0 && result.data.empty() && restores == 0 && parses == 0);
+        } else {
+            assert(restores == (failure == 0 || failure == 2 ? 1 : 2));
+            assert(parses == (failure == 0 ? 0 : failure == 1 || failure == 2 ? 1 : 2));
+            const int error = failure < 0 ? 0 : failure < 2 ? EPERM : EINVAL;
+            assert(result.error == error);
+            if (error == 0) assert(result.data.size() == 2);
+        }
+    }
+}
+CPP
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$tmp/tether.cpp" -o "$tmp/tether"
+"$tmp/tether"
+printf '%s\n' 'Android 16 idle tether counters, active requests and stock errors passed'

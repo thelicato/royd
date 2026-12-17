@@ -188,9 +188,10 @@ if [ "$sdk" = 36 ]; then
     history=$(mktemp) || exit 1
     trap 'rm -f "$history"' EXIT
     docker logs "$container" >"$history" 2>&1 || exit 1
-    ! grep -F 'Check failed: result == OK Kernel configs could not be fetched' "$history"
+    ! grep -F -e 'Check failed: result == OK Kernel configs could not be fetched' \
+      -e 'failed to fetch tether stats' "$history"
   ); then
-    printf 'error: Android 16 kernel configuration failure history check failed in %s\n' "$container" >&2
+    printf 'error: Android 16 runtime failure history check failed in %s\n' "$container" >&2
     exit 1
   fi
 fi

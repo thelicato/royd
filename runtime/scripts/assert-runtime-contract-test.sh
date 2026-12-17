@@ -408,6 +408,9 @@ case "$1" in
     if [ "${MOCK_VMAP_CONFIG_ABORT:-0}" = 1 ]; then
       printf '%s\n' 'android.os.Debug: Check failed: result == OK Kernel configs could not be fetched. b/151092221'
     fi
+    if [ "${MOCK_TETHER_COUNTER_FAILURE:-0}" = 1 ]; then
+      printf '%s\n' 'netd: tetherGetStats() failed to fetch tether stats (0): -1'
+    fi
     if [ -n "${MOCK_CONNECTED_STATE:-}" ] && [ -f "$MOCK_CONNECTED_STATE" ]; then
       case "${MOCK_CONNECTED_POST_ERROR:-}" in
         crash) printf '%s\n' 'am_crash: [0,1365,com.android.settings,0,java.lang.NullPointerException,missing Bluetooth adapter]' ;;
@@ -757,7 +760,13 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_VMAP_CONFIG_ABORT=1 \
   printf '%s\n' 'error: runtime assertion accepted a retained Android 16 VMAP stack abort' >&2
   exit 1
 fi
-grep -Fq 'Android 16 kernel configuration failure history check failed' "$tmp/error"
+grep -Fq 'Android 16 runtime failure history check failed' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_TETHER_COUNTER_FAILURE=1 \
+    "$script_dir/assert-runtime.sh" android16-tether-counters >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted an Android 16 legacy tether statistics failure' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 runtime failure history check failed' "$tmp/error"
 for service in android.hardware.power.IPower/default performance_hint netd netstats \
     android.system.keystore2.IKeystoreService/default; do
   if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_REQUIRED_SERVICE="$service" \

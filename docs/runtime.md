@@ -45,6 +45,8 @@ Android 16 [netd uses this delegated subtree](../android/patches/android-16.0.0_
 
 Android 16 netd omits legacy bandwidth setup only when the container gate applies and sysfs confirms that both legacy filter providers are absent. Routing and XFRM initialisation still run. Legacy bandwidth and policy requests retain their stock error handling.
 
+On the same hosts, idle tether statistics return an empty result while netd has no forwarding pairs or tether configuration. Active or previously configured pairs retain stock counter queries and error handling.
+
 The Android 16 image adds an IPv4 rule at priority 31999 after boot. This lets replies to Docker-published connections use the OCI main route table after Android's own routing rules have had priority. Docker keeps ownership of interface addresses and routes.
 
 Android 16's CLAT startup check accepts an unsupported SELinux xattr only on the BPF filesystem under the container gate. It still verifies ownership, modes and BPF object access. A label read successfully must match the expected context.
