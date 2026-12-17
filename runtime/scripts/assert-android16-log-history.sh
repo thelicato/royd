@@ -13,6 +13,7 @@ status=0
 grep -E \
   -e 'Check failed: result == OK Kernel configs could not be fetched' \
   -e 'failed to fetch tether stats' \
+  -e 'installd[[:space:]]*: Failed before getfilecon for /data/(data|user/[0-9]+|user_de/[0-9]+)/[^[:space:]]+: No data available' \
   -e '\*\*\* FATAL EXCEPTION IN SYSTEM PROCESS' \
   -e 'am_crash[[:space:]]*: \[[^,]+,[^,]+,(system_server|com\.android\.(launcher3|systemui|settings)),' \
   -e '(^|[[:space:]])(am_anr[[:space:]]*:|WindowManager[[:space:]]*: ANR in |ActivityManager[[:space:]]*: ANR in |InputDispatcher[[:space:]]*: Window .* is unresponsive:)' \

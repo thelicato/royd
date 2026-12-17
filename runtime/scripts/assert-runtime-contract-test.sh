@@ -417,6 +417,9 @@ case "$1" in
     if [ "${MOCK_TETHER_COUNTER_FAILURE:-0}" = 1 ]; then
       printf '%s\n' 'netd: tetherGetStats() failed to fetch tether stats (0): -1'
     fi
+    if [ "${MOCK_APP_DATA_CONTEXT_FAILURE:-0}" = 1 ]; then
+      printf '%s\n' 'E installd: Failed before getfilecon for /data/data/com.android.launcher3: No data available'
+    fi
     if [ "${MOCK_ANDROID16_UI_CRASH:-0}" = 1 ]; then
       printf '%s\n' 'I am_crash: [42,0,com.android.systemui,818462221,java.lang.OutOfMemoryError,allocation failed]'
     fi
@@ -782,6 +785,12 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_VMAP_CONFIG_ABORT=1 \
   exit 1
 fi
 grep -Fq 'Android 16 runtime failure history check failed' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_APP_DATA_CONTEXT_FAILURE=1 \
+    "$script_dir/assert-runtime.sh" android16-app-data-context >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted a retained Android 16 installd app-data failure' >&2
+  exit 1
+fi
+grep -Fq 'Failed before getfilecon for /data/data/com.android.launcher3' "$tmp/error"
 if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_ANDROID16_UI_CRASH=1 \
     "$script_dir/assert-runtime.sh" android16-recovered-systemui-crash >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted a retained Android 16 SystemUI crash' >&2

@@ -1,0 +1,67 @@
+diff --git a/frameworks/native/cmds/installd/InstalldNativeService.cpp b/frameworks/native/cmds/installd/InstalldNativeService.cpp
+--- a/frameworks/native/cmds/installd/InstalldNativeService.cpp
++++ b/frameworks/native/cmds/installd/InstalldNativeService.cpp
+@@ -39,6 +39,7 @@
+ #include <filesystem>
+ #include <fstream>
+ #include <functional>
++#include <mutex>
+ #include <regex>
+ #include <thread>
+ #include <unordered_set>
+@@ -62,6 +63,7 @@
+ #include <private/android_filesystem_config.h>
+ #include <private/android_projectid_config.h>
+ #include <selinux/android.h>
++#include <selinux/selinux.h>
+ #include <system/thread_defs.h>
+ #include <utils/Trace.h>
+
+@@ -474,14 +476,34 @@
+
+ constexpr const char kXattrRestoreconInProgress[] = "user.restorecon_in_progress";
+
+-static std::string lgetfilecon(const std::string& path) {
++static bool isAppDataContextUnavailable(int contextError) {
++    if (contextError != ENODATA) return false;
++
++    const char* container = getenv("ROYD_CONTAINER");
++    if (container == nullptr || strcmp(container, "1") != 0) return false;
++
++    return access("/sys/fs/selinux/enforce", F_OK) == -1 && errno == ENOENT &&
++            is_selinux_enabled() == 0;
++}
++
++static std::string lgetfilecon(const std::string& path, bool* unavailable = nullptr) {
+     char* context;
+     if (::lgetfilecon(path.c_str(), &context) < 0) {
++        const int contextError = errno;
++        if (unavailable != nullptr && isAppDataContextUnavailable(contextError)) {
++            static std::once_flag reported;
++            std::call_once(reported, [] {
++                LOG(INFO) << "ROYD: existing app data has no kernel SELinux context";
++            });
++            *unavailable = true;
++            return {};
++        }
++        errno = contextError;
+         PLOG(ERROR) << "Failed to lgetfilecon for " << path;
+         return {};
+     }
+     std::string result{context};
+     free(context);
+     return result;
+ }
+
+@@ -539,7 +561,10 @@
+     bool inProgress = getRestoreconInProgress(path);
+     std::string before, after;
+     if (!inProgress) {
+-        if (before = lgetfilecon(path); before.empty()) {
++        bool contextUnavailable = false;
++        before = lgetfilecon(path, &contextUnavailable);
++        if (contextUnavailable) return 0;
++        if (before.empty()) {
+             PLOG(ERROR) << "Failed before getfilecon for " << path;
+             return -1;
+         }
