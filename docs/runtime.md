@@ -45,6 +45,8 @@ Android 16 [netd uses this delegated subtree](../android/patches/android-16.0.0_
 
 Android 16 netd omits legacy bandwidth setup only when the container gate applies and sysfs confirms that both legacy filter providers are absent. Routing and XFRM initialisation still run. Legacy bandwidth and policy requests retain their stock error handling.
 
+The Android 16 image adds an IPv4 rule at priority 31999 after boot. This lets replies to Docker-published connections use the OCI main route table after Android's own routing rules have had priority. Docker keeps ownership of interface addresses and routes.
+
 Android 16's CLAT startup check accepts an unsupported SELinux xattr only on the BPF filesystem under the container gate. It still verifies ownership, modes and BPF object access. A label read successfully must match the expected context.
 
 Android 16 init gives `/metadata/aconfig` a restricted, writable bind mount when the directory is on the container root mount. This lets stock aconfigd finish initialising the built image's flag maps after the root becomes read-only. An explicitly mounted metadata filesystem keeps its own storage and mount policy.

@@ -46,6 +46,12 @@ case "$1" in
       printf '%s\n' "${MOCK_METERED_IFINDEX:-42}"
       exit 0
     fi
+    if [ "$*" = 'ip -4 rule show' ]; then
+      printf '%s\n' '0: from all lookup local'
+      printf '%s\n' "${MOCK_OCI_REPLY_RULE-31999: from all lookup main}"
+      printf '%s\n' '32000: from all unreachable'
+      exit 0
+    fi
     if [ "$1" = test ] && [ "$2" = -s ]; then
       case "$3" in
         /metadata/aconfig/maps/system.package.map|/metadata/aconfig/boot/system.val)
@@ -714,6 +720,14 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_USER_STORAGE_ALIAS='12:41 1000:1000 771 di
   exit 1
 fi
 grep -Fq 'Android 16 user 0 storage roots or Settings app data are invalid' "$tmp/error"
+for reply_rule in '' '31999: from all lookup legacy_network' '31000: from all lookup main'; do
+  if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_OCI_REPLY_RULE="$reply_rule" \
+      "$script_dir/assert-runtime.sh" android16-bad-reply-route >"$tmp/error" 2>&1; then
+    printf '%s\n' 'error: runtime assertion accepted invalid Android 16 IPv4 reply routing' >&2
+    exit 1
+  fi
+  grep -Fq 'Android 16 OCI IPv4 reply routing is unavailable' "$tmp/error"
+done
 if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_USER_STORAGE_MISSING=1 \
     "$script_dir/assert-runtime.sh" android16-missing-settings-storage >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted missing Android 16 Settings app data' >&2

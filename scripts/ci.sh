@@ -68,6 +68,7 @@ run ./android/scripts/android-packet-rcu-container-test.sh 16
 run ./android/scripts/android15-init-stdio-container-test.sh
 run ./android/scripts/android16-init-stdio-container-test.sh
 run ./android/scripts/android15-oci-network-route-test.sh
+run ./android/scripts/android16-oci-network-route-test.sh
 run ./android/scripts/android15-cgroup-v2-container-test.sh
 run ./android/scripts/android15-cgroup-delegation-container-test.sh
 run ./android/scripts/android16-cgroup-delegation-test.sh

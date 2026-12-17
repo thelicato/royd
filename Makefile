@@ -12,7 +12,7 @@
 .PHONY: android15-clat-bpf-container-test
 .PHONY: android15-network-stats-rcu-container-test
 .PHONY: android15-init-stdio-container-test android16-init-stdio-container-test
-.PHONY: android15-oci-network-route-test
+.PHONY: android15-oci-network-route-test android16-oci-network-route-test
 .PHONY: android15-cgroup-v2-container-test
 .PHONY: android15-cgroup-delegation-container-test android16-cgroup-delegation-test android16-servicemanager-container-test
 .PHONY: runtime-cgroup-delegation-test
@@ -890,6 +890,9 @@ android15-software-shader-cache-test:
 
 android15-oci-network-route-test:
 	./android/scripts/android15-oci-network-route-test.sh
+
+android16-oci-network-route-test:
+	./android/scripts/android16-oci-network-route-test.sh
 
 android-display-contract-test:
 	./android/scripts/display-contract-test.sh

@@ -247,6 +247,14 @@ on post-fs-data
     setprop sys.use_memfd true
 EOF
 fi
+if [ "$ANDROID_VERSION" = 16 ]; then
+  cat >> "$vendor_dst/init.royd.rc" <<'EOF'
+
+# Let IPv4 replies use Docker's routes after Android's own routing rules.
+on property:sys.boot_completed=1 && property:ro.build.version.sdk=36
+    exec -- /system/bin/ip -4 rule add pref 31999 lookup main
+EOF
+fi
 printf 'ROYD_GRAPHICS_COMPOSER := %s\n' "$graphics_composer" >> "$vendor_dst/version.mk"
 case "$graphics_composer" in
   aidl4-client) ;;

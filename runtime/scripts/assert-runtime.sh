@@ -145,6 +145,15 @@ if [ "$sdk" = 36 ]; then
   fi
   assert_property init.svc.vendor.power-default running
   assert_property init.svc.netd running
+  if ! policy_rules=$(docker exec "$container" ip -4 rule show) ||
+      ! printf '%s\n' "$policy_rules" | awk '
+        $1 == "31999:" { entries++; if ($2 == "from" && $3 == "all" && $4 == "lookup" && $5 == "main" && NF == 5) fallback++ }
+        $1 == "32000:" && $2 == "from" && $3 == "all" && $4 == "unreachable" { terminal++ }
+        END { exit !(entries == 1 && fallback == 1 && terminal == 1) }
+      '; then
+    printf 'error: Android 16 OCI IPv4 reply routing is unavailable in %s\n' "$container" >&2
+    exit 1
+  fi
   assert_property init.svc.keystore2 running
   if ! platform_patch=$(docker exec "$container" getprop ro.build.version.security_patch) ||
       ! printf '%s\n' "$platform_patch" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
