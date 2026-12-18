@@ -7,7 +7,7 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
-mkdir -p "$tmp/build" "$tmp/system/core/libcutils"
+mkdir -p "$tmp/build/soong" "$tmp/system/core/libcutils"
 printf '%s\n' 'mock ashmem backend' > "$tmp/system/core/libcutils/ashmem-dev.c"
 
 cat > "$tmp/build/envsetup.sh" <<'MOCK'
@@ -25,6 +25,7 @@ lunch() {
       return 1
       ;;
   esac
+  export MOCK_PRODUCT MOCK_ARCH
 }
 
 get_build_var() {
@@ -44,9 +45,39 @@ get_build_var() {
 }
 MOCK
 
+cat > "$tmp/build/soong/soong_ui.bash" <<'MOCK'
+#!/bin/sh
+set -eu
+[ "$#" -eq 2 ]
+[ "$1" = --dumpvars-mode ]
+case "$2" in --vars=*) ;; *) exit 2 ;; esac
+printf '%s\n' "$MOCK_PRODUCT" >> "$MOCK_DUMPVARS_LOG"
+. build/envsetup.sh
+for name in ${2#--vars=}; do
+  [ "$name" != "${MOCK_OMIT-}" ] || continue
+  value=$(get_build_var "$name")
+  printf "%s='%s'\n" "$name" "$value"
+done
+[ "${MOCK_DUPLICATE-0}" != 1 ] || printf '%s\n' "TARGET_PRODUCT='royd_x86_64'"
+MOCK
+chmod +x "$tmp/build/soong/soong_ui.bash"
+export MOCK_DUMPVARS_LOG="$tmp/dumpvars.log"
+
 for version in 8.0 8.1 9 10 11 12 13 14 15 16 17; do
   output=$(ROYD_ANDROID_VERSION="$version" ROYD_ANDROID_SRC="$tmp" "$script_dir/config-check.sh")
   printf '%s\n' "$output" | grep -Fq 'Android build contract checks passed'
+done
+
+[ "$(wc -l < "$MOCK_DUMPVARS_LOG")" -eq 2 ]
+grep -Fxq royd_x86_64 "$MOCK_DUMPVARS_LOG"
+grep -Fxq royd_arm64 "$MOCK_DUMPVARS_LOG"
+
+for setting in 'MOCK_OMIT=TARGET_COPY_OUT_VENDOR' 'MOCK_DUPLICATE=1'; do
+  if env "$setting" ROYD_ANDROID_VERSION=16 ROYD_ANDROID_SRC="$tmp" \
+      "$script_dir/config-check.sh" x86_64 >"$tmp/dumpvars-failure.log" 2>&1; then
+    printf 'error: config check accepted incomplete or duplicate AOSP output for %s\n' "$setting" >&2
+    exit 1
+  fi
 done
 
 for vendor_patch in '' 2025-11-05; do
