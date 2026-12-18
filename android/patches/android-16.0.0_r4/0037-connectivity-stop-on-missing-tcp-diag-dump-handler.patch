@@ -1,0 +1,102 @@
+diff --git a/packages/modules/Connectivity/staticlibs/device/com/android/net/module/util/netlink/NetlinkUtils.java b/packages/modules/Connectivity/staticlibs/device/com/android/net/module/util/netlink/NetlinkUtils.java
+--- a/packages/modules/Connectivity/staticlibs/device/com/android/net/module/util/netlink/NetlinkUtils.java
++++ b/packages/modules/Connectivity/staticlibs/device/com/android/net/module/util/netlink/NetlinkUtils.java
+@@ -367,6 +367,11 @@
+                     return;
+                 }
+
++                if (nlFamily == NETLINK_INET_DIAG && msgClass.equals(InetDiagMessage.class)
++                        && InetDiagMessage.isRoydMissingTcpDumpHandler(dumpRequestMessage, nlMsg)) {
++                    throw new InetDiagMessage.TcpDumpUnavailableException();
++                }
++
+                 if (!msgClass.isInstance(nlMsg)) {
+                     Log.wtf(TAG, "Received unexpected netlink message: " + nlMsg);
+                     continue;
+diff --git a/packages/modules/Connectivity/staticlibs/device/com/android/net/module/util/netlink/InetDiagMessage.java b/packages/modules/Connectivity/staticlibs/device/com/android/net/module/util/netlink/InetDiagMessage.java
+--- a/packages/modules/Connectivity/staticlibs/device/com/android/net/module/util/netlink/InetDiagMessage.java
++++ b/packages/modules/Connectivity/staticlibs/device/com/android/net/module/util/netlink/InetDiagMessage.java
+@@ -24,6 +24,7 @@
+ import static android.system.OsConstants.IPPROTO_UDP;
+ import static android.system.OsConstants.NETLINK_INET_DIAG;
+
++import static com.android.net.module.util.netlink.NetlinkConstants.NLMSG_ERROR;
+ import static com.android.net.module.util.netlink.NetlinkConstants.SOCKDIAG_MSG_HEADER_SIZE;
+ import static com.android.net.module.util.netlink.NetlinkConstants.SOCK_DESTROY;
+ import static com.android.net.module.util.netlink.NetlinkConstants.SOCK_DIAG_BY_FAMILY;
+@@ -42,6 +43,7 @@
+ import android.os.Process;
+ import android.os.SystemClock;
+ import android.system.ErrnoException;
++import android.system.Os;
+ import android.util.Log;
+ import android.util.Range;
+
+@@ -67,6 +69,7 @@
+ import java.util.List;
+ import java.util.Objects;
+ import java.util.Set;
++import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.concurrent.atomic.AtomicInteger;
+ import java.util.function.Consumer;
+ import java.util.function.Predicate;
+@@ -350,6 +353,48 @@
+                 states);
+     }
+
++    private static final AtomicBoolean sRoydTcpDumpUnavailableReported = new AtomicBoolean();
++
++    static final class TcpDumpUnavailableException extends SocketException {
++        TcpDumpUnavailableException() {
++            super("Kernel TCP inet-diag dump handler returned ENOENT");
++        }
++    }
++
++    static boolean isRoydMissingTcpDumpHandler(byte[] request, NetlinkMessage reply) {
++        if (!(reply instanceof NetlinkErrorMessage)
++                || reply.getHeader().nlmsg_type != NLMSG_ERROR
++                || request.length != StructNlMsgHdr.STRUCT_SIZE + StructInetDiagReqV2.STRUCT_SIZE) {
++            return false;
++        }
++        final StructNlMsgErr error = ((NetlinkErrorMessage) reply).getNlMsgError();
++        if (error == null || error.error != -ENOENT || error.msg == null) return false;
++
++        final ByteBuffer sent = ByteBuffer.wrap(request).order(ByteOrder.nativeOrder());
++        final StructNlMsgHdr header = StructNlMsgHdr.parse(sent);
++        if (header == null || header.nlmsg_len != request.length
++                || header.nlmsg_type != SOCK_DIAG_BY_FAMILY
++                || header.nlmsg_flags != (NLM_F_REQUEST | NLM_F_DUMP)
++                || error.msg.nlmsg_len != header.nlmsg_len
++                || error.msg.nlmsg_type != header.nlmsg_type
++                || error.msg.nlmsg_flags != header.nlmsg_flags
++                || error.msg.nlmsg_seq != header.nlmsg_seq
++                || reply.getHeader().nlmsg_seq != header.nlmsg_seq) {
++            return false;
++        }
++        final int family = sent.get();
++        if ((family != AF_INET && family != AF_INET6) || sent.get() != IPPROTO_TCP
++                || !"1".equals(System.getenv("ROYD_CONTAINER"))) {
++            return false;
++        }
++        try {
++            Os.stat("/sys/fs/selinux/enforce");
++            return false;
++        } catch (ErrnoException e) {
++            return e.errno == ENOENT;
++        }
++    }
++
+     private static int processNetlinkDumpAndDestroySockets(byte[] dumpReq,
+             FileDescriptor destroyFd, int proto, Predicate<InetDiagMessage> filter)
+             throws SocketException, InterruptedIOException, ErrnoException {
+@@ -482,6 +527,10 @@
+                         + ", proto=" + stringForProtocol(proto)
+                         + ", family=" + stringForAddressFamily(family)
+                         + ", states=" + states);
++                } catch (TcpDumpUnavailableException e) {
++                    if (sRoydTcpDumpUnavailableReported.compareAndSet(false, true)) {
++                        Log.w(TAG, "ROYD: kernel TCP inet-diag dump handler is unavailable");
++                    }
+                 } catch (SocketException | InterruptedIOException | ErrnoException e) {
+                     Log.e(TAG, "Failed to send netlink dump request or receive messages: " + e);
+                     continue;

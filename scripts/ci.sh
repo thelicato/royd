@@ -77,6 +77,7 @@ run ./android/scripts/android16-resource-profile-container-test.sh
 run ./android/scripts/android15-dropbox-boot-container-test.sh
 run ./android/scripts/android15-tether-stats-container-test.sh
 run ./android/scripts/android15-inet-diag-container-test.sh
+run ./android/scripts/android16-inet-diag-container-test.sh
 run ./android/scripts/android15-preboot-service-wtf-container-test.sh
 run ./android/scripts/android15-ethernet-feature-probe-container-test.sh
 run ./android/scripts/android15-package-list-selinux-container-test.sh
