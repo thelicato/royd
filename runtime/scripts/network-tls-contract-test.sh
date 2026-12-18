@@ -224,7 +224,12 @@ case "$1" in
   cp) exit 0 ;;
   exec)
     case "$*" in
-      *'getprop ro.build.version.sdk') if [ "$MOCK_CASE" = wrong_sdk ]; then printf '%s\n' 34; else printf '%s\n' 35; fi ;;
+      *'getprop ro.build.version.sdk')
+        case "$MOCK_CASE" in
+          wrong_sdk) printf '%s\n' 34 ;;
+          webview_sdk36) printf '%s\n' 36 ;;
+          *) printf '%s\n' 35 ;;
+        esac ;;
       *'pidof system_server')
         if [ -f "$MOCK_STATE/restarted" ] ||
             { [ "$MOCK_CASE" = server_changed ] && [ "$(cat "$MOCK_STATE/asserts")" = 2 ]; } ||
@@ -323,7 +328,7 @@ chmod +x "$tmp/bin/"*
 for mode in good private public_failure trust_failure both_failures wrong_uid ownership_changed identity_changed unexpected_request \
     root_app wrong_owner fixture_failure wrong_sdk install_failure no_result before_failure after_failure \
     server_changed start_failure capture_failure remote existing_container existing_volume existing_network existing_evidence bad_url \
-    webview_good webview_private webview_document_failure webview_trust_failure webview_bad_target webview_bad_title \
+    webview_good webview_private webview_sdk36 webview_sdk36_wrong_image webview_document_failure webview_trust_failure webview_bad_target webview_bad_title \
     webview_round_good webview_round_private webview_round_stale webview_round_public_failure webview_round_trust_failure \
     webview_round_server webview_round_uid webview_round_restart webview_round_oom webview_round_stopped \
     webview_round_auto_restart webview_round_oci webview_round_stop_failure webview_round_pid_error webview_round_interrupted webview_round_warm \
@@ -334,6 +339,8 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
   if [ "$mode" = existing_evidence ]; then mkdir "$state/evidence"; : >"$state/evidence/preserve"; fi
   network_mode=bridge
   case "$mode" in private|existing_network|webview_private|webview_round_private) network_mode=private ;; esac
+  version=15
+  case "$mode" in webview_sdk36*) version=16 ;; esac
   rounds=1
   case "$mode" in webview_round*) rounds=3 ;; esac
   restart_after=0
@@ -350,6 +357,7 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
   if [ "$mode" = bad_url ]; then target=http://invalid.test/; fi
   status=0
   PATH="$tmp/bin:$PATH" MOCK_CASE="$mode" MOCK_STATE="$state" MOCK_TOOLS="$tmp/bin" MOCK_HELPER="$tmp/helper" \
+    ROYD_ANDROID_VERSION="$version" \
     ROYD_NETWORK_TLS_OUTPUT_DIR="$state/evidence" ROYD_NETWORK_TLS_NETWORK_MODE="$network_mode" \
     ROYD_NETWORK_TLS_WEBVIEW="$webview" ROYD_NETWORK_TLS_WEBVIEW_URL="$webview_target" ROYD_NETWORK_TLS_WEBVIEW_TITLE="$webview_title" \
     ROYD_NETWORK_TLS_ROUNDS="$rounds" ROYD_NETWORK_TLS_INTERVAL=0 \
@@ -381,7 +389,7 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
         grep -Fxq WEBVIEW_UNTRUSTED_CERT_STATUS=pass "$state/evidence/rounds/$round/assessment.env"
         grep -Fq -- "--es result_name round-$round.json" "$state/docker.log"
       done ;;
-    good|private|webview_good|webview_private)
+    good|private|webview_good|webview_private|webview_sdk36)
       [ "$status" -eq 0 ]
       for field in RESULT RUNTIME OCI_OWNERSHIP OBSERVATION PUBLIC_DNS PUBLIC_HTTPS UNTRUSTED_CERT FRAMEWORK_NETWORK CONTROL_SERVER; do
         grep -Fxq "${field}_STATUS=pass" "$state/evidence/manifest.env"
@@ -410,13 +418,23 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
         grep -Fxq ROUND_RESULTS_STATUS=fail "$state/evidence/manifest.env"
         ! grep -Fxq RESULT_STATUS=pass "$state/evidence/rounds/002/manifest.env" 2>/dev/null
       fi ;;
-    webview_good|webview_private)
+    webview_good|webview_private|webview_sdk36)
       grep -Fxq ROYD_NETWORK_TLS_EVIDENCE_FORMAT=2 "$state/evidence/manifest.env"
       grep -Fxq WEBVIEW_DOCUMENT_STATUS=pass "$state/evidence/manifest.env"
       grep -Fxq WEBVIEW_UNTRUSTED_CERT_STATUS=pass "$state/evidence/manifest.env"
       grep -Fxq 'WEBVIEW_URL=https://www.iana.org/help/example-domains' "$state/evidence/manifest.env"
       grep -Fxq 'WEBVIEW_EXPECTED_TITLE=Example Domains' "$state/evidence/manifest.env"
-      grep -Fq -- '--es webview_url https://www.iana.org/help/example-domains' "$state/docker.log" ;;
+      grep -Fq -- '--es webview_url https://www.iana.org/help/example-domains' "$state/docker.log"
+      if [ "$mode" = webview_sdk36 ]; then
+        awk '
+          /input keyevent KEYCODE_WAKEUP/ { wake = NR }
+          /wm dismiss-keyguard/ { unlock = NR }
+          /am start -W/ { launch = NR }
+          END { exit !(wake && wake < unlock && unlock < launch) }
+        ' "$state/docker.log"
+      else
+        ! grep -Fq KEYCODE_WAKEUP "$state/docker.log"
+      fi ;;
     webview_document_failure|webview_trust_failure)
       [ "$(cat "$state/asserts")" = 2 ]
       grep -Fxq RUNTIME_STATUS=pass "$state/evidence/manifest.env"
@@ -442,7 +460,7 @@ for mode in good private public_failure trust_failure both_failures wrong_uid ow
   fi
   ! grep -E '^create .*--(dns|add-host|network host)' "$state/docker.log"
 done
-for setting in 'ROYD_NETWORK_TLS_ROUNDS=0' 'ROYD_NETWORK_TLS_ROUNDS=101' 'ROYD_NETWORK_TLS_ROUNDS=01' \
+for setting in 'ROYD_ANDROID_VERSION=17' 'ROYD_NETWORK_TLS_ROUNDS=0' 'ROYD_NETWORK_TLS_ROUNDS=101' 'ROYD_NETWORK_TLS_ROUNDS=01' \
     'ROYD_NETWORK_TLS_ROUNDS=x' 'ROYD_NETWORK_TLS_INTERVAL=-1' 'ROYD_NETWORK_TLS_INTERVAL=301' 'ROYD_NETWORK_TLS_INTERVAL=00' \
     'ROYD_NETWORK_TLS_RESTART_AFTER_ROUND=1' 'ROYD_NETWORK_TLS_RESTART_AFTER_ROUND=-1' 'ROYD_NETWORK_TLS_RESTART_AFTER_ROUND=x'; do
   state=$tmp/invalid-$(printf '%s' "$setting" | tr '=/' '__')
@@ -452,4 +470,4 @@ for setting in 'ROYD_NETWORK_TLS_ROUNDS=0' 'ROYD_NETWORK_TLS_ROUNDS=101' 'ROYD_N
   [ "$status" -eq 2 ]
   [ ! -e "$state/evidence" ]
 done
-printf '%s\n' 'Android 15 public DNS and HTTPS contract test passed'
+printf '%s\n' 'Android public DNS and HTTPS contract test passed'

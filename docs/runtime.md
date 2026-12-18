@@ -39,6 +39,8 @@ Android 16's [memory setup](../android/patches/android-16.0.0_r4/0016-libprocess
 
 Android 16 selects sealed memfd at post-fs-data. When the container gate applies, libcutils accepts a host without ashmem compatibility ioctls after it verifies memfd creation, sizing and sealing. The container requests non-executable memfd descriptors.
 
+If the WebView renderer's sandbox denies a shared-memory descriptor path lookup with `EPERM`, libcutils can verify the descriptor under the same container gate. It requires an anonymous regular file with no execute bits and kernel seals against execution, growth and shrinkage. WebView keeps its existing sandbox and shared-memory protections.
+
 Android 16 vold prepares user storage when the kernel lacks SELinux. Only a directory context operation that returns `EINVAL` inside the container gate can continue without applying a label. Android retains its user-storage ownership, modes, encryption policy and app-data mount setup.
 
 Android 16 [netd uses this delegated subtree](../android/patches/android-16.0.0_r4/0022-connectivity-use-private-container-bpf-cgroup.patch) for its network BPF programs when the container gate applies. It checks the OCI cgroup domain and PID 1's membership before opening the attachment target. Any program load, attachment or verification failure remains fatal to netd startup.

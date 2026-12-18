@@ -2,6 +2,12 @@
 set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+android_version=${ROYD_ANDROID_VERSION:-15}
+case "$android_version" in
+  15) expected_sdk=35 ;;
+  16) expected_sdk=36 ;;
+  *) printf 'error: TLS test expects Android 15 or 16, got %s\n' "$android_version" >&2; exit 2 ;;
+esac
 image=${1:-${ROYD_IMAGE:-$($script_dir/default-image.sh standard x86_64)}}
 output=${ROYD_NETWORK_TLS_OUTPUT_DIR:-$root/.work/network-tls-$(date -u +%Y%m%dT%H%M%SZ)-$$}
 # Matches the pinned AOSP NetworkStack's HTTPS connectivity probe, not a runtime dependency.
@@ -168,6 +174,9 @@ owned_container() {
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
+if [ "$android_version" = 16 ]; then
+  export ROYD_ANDROID_TEST_TREE=${ROYD_ANDROID_TEST_TREE:-$root/.work/android-src-16}
+fi
 "$build_runner" "$output/build" >"$output/build.log" 2>&1
 set --
 if [ "$webview" = 1 ]; then set -- -webview-url "$webview_url" -webview-title "$webview_title"; fi
@@ -209,7 +218,7 @@ ROYD_BOOT_WAIT_MARKER='ROYD: using delegated cgroup v2 subtree' \
   "${ROYD_NETWORK_TLS_WAIT_RUNNER:-$script_dir/wait-for-boot.sh}" "$container" "${ROYD_BOOT_TIMEOUT:-180}" >"$output/boot.log" 2>&1
 "${ROYD_NETWORK_TLS_HEALTH_RUNNER:-$script_dir/wait-for-health.sh}" "$container" "${ROYD_HEALTH_TIMEOUT:-240}" >"$output/health.log" 2>&1
 "${ROYD_NETWORK_TLS_SECURITY_RUNNER:-$script_dir/assert-security.sh}" "$container" privileged >"$output/security.log" 2>&1
-[ "$(docker exec "$container" getprop ro.build.version.sdk)" = 35 ]
+[ "$(docker exec "$container" getprop ro.build.version.sdk)" = "$expected_sdk" ]
 docker inspect --format '{{with index .NetworkSettings.Networks "'"$network"'"}}{{.IPAddress}}/{{.IPPrefixLen}} {{.Gateway}}{{end}}' "$container" >"$output/oci-endpoint.txt"
 endpoint=$(cat "$output/oci-endpoint.txt")
 expected_cidr=${endpoint% *}
@@ -257,6 +266,8 @@ if [ "$rounds" -gt 1 ]; then
   docker exec "$container" pidof org.royd.tlsprobe >"$round_output/stopped-pid.txt" || pid_status=$?
   [ "$pid_status" -eq 1 ]
   [ ! -s "$round_output/stopped-pid.txt" ]
+fi
+if [ "$rounds" -gt 1 ] || [ "$expected_sdk:$webview" = 36:1 ]; then
   docker exec "$container" timeout 10 input keyevent KEYCODE_WAKEUP
   docker exec "$container" timeout 10 wm dismiss-keyguard
 fi
@@ -367,4 +378,4 @@ control=pass
 if ! kill -0 "$fixture_pid" 2>/dev/null || grep -Fq UNTRUSTED_HTTP_REQUEST=unexpected "$output/tls-server.log"; then control=fail; fi
 if [ "$assessment" -ne 0 ] || [ "$round_results" != pass ] || [ "$runtime" != pass ] || [ "$ownership" != pass ] || [ "$control" != pass ] || [ "$resource_status" = fail ] || { [ "$restart_after" != 0 ] && [ "$restart_status" != pass ]; }; then exit 1; fi
 result=pass
-printf 'Android 15 public DNS and HTTPS test passed: %s\n' "$output"
+printf 'Android %s public DNS and HTTPS test passed: %s\n' "$android_version" "$output"
