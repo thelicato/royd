@@ -860,6 +860,12 @@ android15-interface-accounting-container-test:
 android15-data-saver-container-test:
 	./android/scripts/android15-data-saver-container-test.sh
 
+.PHONY: android16-oci-network-container-test
+android16-oci-network-container-test:
+	./android/scripts/android15-oci-network-container-test.sh
+	./android/scripts/android15-metered-deny-container-test.sh 16
+	./android/scripts/android15-data-saver-container-test.sh 16
+
 .PHONY: android15-tethering-idle-container-test
 android15-tethering-idle-container-test:
 	./android/scripts/android15-tethering-idle-container-test.sh

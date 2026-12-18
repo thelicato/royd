@@ -6,10 +6,24 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 base=packages/modules/Connectivity
 mkdir -p "$tmp/$base/bpf/progs" "$tmp/$base/service/src/com/android/server"
-cp "$root/android/tests/fixtures/android15/metered-netd.c" "$tmp/$base/bpf/progs/netd.c"
 cp "$root/android/tests/fixtures/android15/datasaver-ConnectivityService.java" "$tmp/$base/service/src/com/android/server/ConnectivityService.java"
-awk '/^diff --git / && NR>1 {exit} {print}' "$patches/0060-connectivity-enforce-container-metered-deny.patch" | patch --batch --fuzz=0 -p1 -d "$tmp" >/dev/null
-awk '/^diff --git / {copy=($0 !~ /BpfNetMaps.java/)} copy {print}' "$patches/0061-connectivity-enforce-container-data-saver.patch" | patch --batch --fuzz=0 -p1 -d "$tmp" >/dev/null
+case "${1:-15}" in
+  15)
+    cp "$root/android/tests/fixtures/android15/metered-netd.c" "$tmp/$base/bpf/progs/netd.c"
+    awk '/^diff --git / && NR>1 {exit} {print}' "$patches/0060-connectivity-enforce-container-metered-deny.patch" | patch --batch --fuzz=0 -p1 -d "$tmp" >/dev/null
+    awk '/^diff --git / {copy=($0 !~ /BpfNetMaps.java/)} copy {print}' "$patches/0061-connectivity-enforce-container-data-saver.patch" | patch --batch --fuzz=0 -p1 -d "$tmp" >/dev/null
+    ;;
+  16)
+    port="$root/android/patches/android-16.0.0_r4/0036-connectivity-publish-oci-ipv4-with-metered-policy.patch"
+    sed -n '/^+static .*royd_metered_uid_blocked(/,/^+}/s/^+//p' "$port" >"$tmp/$base/bpf/progs/netd.c"
+    awk '
+      /^diff --git / { file = ($0 ~ /\/ConnectivityService.java /); hunk = 0 }
+      file && /^@@/ { hunk = ($0 ~ /setDataSaverEnabled/) }
+      file && (hunk || /^diff --git |^--- |^\+\+\+ /) { print }
+    ' "$port" | patch --batch --fuzz=0 -p1 -d "$tmp" >/dev/null
+    ;;
+  *) printf 'Unsupported Android Data Saver contract version: %s\n' "$1" >&2; exit 1 ;;
+esac
 cat >"$tmp/policy.c" <<'C'
 #include <assert.h>
 #include <stdbool.h>

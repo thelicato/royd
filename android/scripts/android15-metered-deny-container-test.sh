@@ -1,18 +1,28 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-patch="$root/android/patches/android-15.0.0_r36/0060-connectivity-enforce-container-metered-deny.patch"
 publisher="$root/android/royd/vendor/royd/network/RoydOciNetwork.java"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-[ "$(grep -c '^diff --git ' "$patch")" -eq 3 ]
-[ "$(grep -c '^-[^-]' "$patch")" -eq 1 ]
-! grep -Eq '^\+.*(setDataSaverEnabled|bandwidthEnableDataSaver|iptables|setUidRule|setFirewallChainEnabled)' "$patch"
+version=${1:-15}
+case "$version" in
+  15) patch="$root/android/patches/android-15.0.0_r36/0060-connectivity-enforce-container-metered-deny.patch" ;;
+  16) patch="$root/android/patches/android-16.0.0_r4/0036-connectivity-publish-oci-ipv4-with-metered-policy.patch" ;;
+  *) printf 'Unsupported Android metered policy contract version: %s\n' "$version" >&2; exit 1 ;;
+esac
+if [ "$version" = 15 ]; then
+  [ "$(grep -c '^diff --git ' "$patch")" -eq 3 ]
+  [ "$(grep -c '^-[^-]' "$patch")" -eq 1 ]
+  ! grep -Eq '^\+.*(setDataSaverEnabled|bandwidthEnableDataSaver|iptables|setUidRule|setFirewallChainEnabled)' "$patch"
+else
+  grep -Fxq '+        ":royd-oci-network-sources",' "$patch"
+fi
 grep -Fq 'mContext, mBpfNetMaps::setRoydMeteredInterface);' "$patch"
 grep -Fq 'initRoydMeteredDeny();' "$patch"
 grep -Fq 'dumpRoydMeteredDeny(pw);' "$patch"
-# Compile and execute the actual packet decision from the build-input patch.
-cat >"$tmp/policy.c" <<'C'
+if [ "$version" = 15 ]; then
+  # The Android 16 Data Saver contract executes its combined packet decision.
+  cat >"$tmp/policy.c" <<'C'
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -32,8 +42,8 @@ static UidOwnerValue* bpf_uid_owner_map_lookup_elem(uint32_t* uid) {
     assert(*uid == 10096); return missing_uid ? NULL : &owner;
 }
 C
-sed -n '/^+static .*royd_metered_uid_blocked(/,/^+}/p' "$patch" | sed 's/^+//' >>"$tmp/policy.c"
-cat >>"$tmp/policy.c" <<'C'
+  sed -n '/^+static .*royd_metered_uid_blocked(/,/^+}/p' "$patch" | sed 's/^+//' >>"$tmp/policy.c"
+  cat >>"$tmp/policy.c" <<'C'
 int main(void) {
     unsigned cases = 0;
     uint32_t selections[] = {0, 42, UINT32_MAX};
@@ -51,8 +61,9 @@ int main(void) {
     printf("OCI metered packet decision contracts passed: %u combinations\n", cases);
 }
 C
-${CC:-cc} -std=c11 -O2 -Wall -Wextra -Werror "$tmp/policy.c" -o "$tmp/policy"
-"$tmp/policy"
+  ${CC:-cc} -std=c11 -O2 -Wall -Wextra -Werror "$tmp/policy.c" -o "$tmp/policy"
+  "$tmp/policy"
+fi
 # Keep protocol exceptions after the new deny decision and system exemption before it.
 awk '/^ static .*bpf_owner_match\(/ {copy=1}
   copy && /is_system_uid/ {systemLine=NR}

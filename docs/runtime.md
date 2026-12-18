@@ -49,6 +49,8 @@ On the same hosts, idle tether statistics return an empty result while netd has 
 
 The Android 16 image adds an IPv4 rule at priority 31999 after boot. This lets replies to Docker-published connections use the OCI main route table after Android's own routing rules have had priority. Docker keeps ownership of interface addresses and routes.
 
+Under the container SELinux gate, Android 16 also offers the observed OCI IPv4 `eth0` and resolver configuration to ConnectivityService using Ethernet transport. The publisher leaves OCI link configuration and Android network selection in their respective owners. The private cgroup BPF programs enforce metered UID restrictions and Data Saver for this interface, with conservative metering while the publisher establishes its identity.
+
 Android 16's CLAT startup check accepts an unsupported SELinux xattr only on the BPF filesystem under the container gate. It still verifies ownership, modes and BPF object access. A label read successfully must match the expected context.
 
 Android 16 init gives `/metadata/aconfig` a restricted, writable bind mount when the directory is on the container root mount. This lets stock aconfigd finish initialising the built image's flag maps after the root becomes read-only. An explicitly mounted metadata filesystem keeps its own storage and mount policy.
