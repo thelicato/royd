@@ -149,7 +149,7 @@ int main() {
     constexpr int required = F_SEAL_EXEC | F_SEAL_GROW | F_SEAL_SHRINK;
     seals = required;
     assert(is_memfd_fd(6));
-    destination = "/dev/ashmem";
+    destination = "/data/local/tmp/ordinary-file";
     assert(!is_memfd_fd(6));
     assert(seal_calls == 0 && stat_calls == 0 && diagnostics == 0);
 
