@@ -47,6 +47,8 @@ Android 16 netd omits legacy bandwidth setup only when the container gate applie
 
 On the same hosts, idle tether statistics return an empty result while netd has no forwarding pairs or tether configuration. Active or previously configured pairs retain stock counter queries and error handling.
 
+When Data Saver stops tethering, Android 16 skips Wi-Fi or USB hardware calls only under the container SELinux gate and only when the hardware is unadvertised and no pending request, serving request or tracked interface needs cleanup. Provisioning and actual Ethernet teardown still run.
+
 The Android 16 image adds an IPv4 rule at priority 31999 after boot. This lets replies to Docker-published connections use the OCI main route table after Android's own routing rules have had priority. Docker keeps ownership of interface addresses and routes.
 
 Under the container SELinux gate, Android 16 also offers the observed OCI IPv4 `eth0` and resolver configuration to ConnectivityService using Ethernet transport. The publisher leaves OCI link configuration and Android network selection in their respective owners. The private cgroup BPF programs enforce metered UID restrictions and Data Saver for this interface, with conservative metering while the publisher establishes its identity.

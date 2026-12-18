@@ -1,0 +1,113 @@
+diff --git a/packages/modules/Connectivity/Tethering/src/com/android/networkstack/tethering/Tethering.java b/packages/modules/Connectivity/Tethering/src/com/android/networkstack/tethering/Tethering.java
+--- a/packages/modules/Connectivity/Tethering/src/com/android/networkstack/tethering/Tethering.java
++++ b/packages/modules/Connectivity/Tethering/src/com/android/networkstack/tethering/Tethering.java
+@@ -278,6 +278,7 @@
+     private boolean mNcmEnabled;         // track the NCM function enabled state
+     private Network mTetherUpstream;
+     private boolean mDataSaverEnabled = false;
++    private boolean mRoydIdleHardwareStopLogged;
+     private String mWifiP2pTetherInterface = null;
+     private int mOffloadStatus = TETHER_HARDWARE_OFFLOAD_STOPPED;
+
+@@ -764,14 +765,44 @@
+     }
+
+     void stopTetheringInternal(int type) {
++        final boolean skipIdleHardware = shouldSkipRoydIdleHardwareStop(type);
+         mRequestTracker.removeAllPendingRequests(type);
+         mRequestTracker.removeAllServingRequests(type);
+
+         // Using a placeholder here is ok since none of the disable APIs use the request for
+         // anything. We simply need the tethering type to know which link layer to poke for removal.
+         // TODO: Remove the placeholder here and loop through each pending/serving request.
+-        enableTetheringInternal(false /* disabled */, createPlaceholderRequest(type), null);
++        if (!skipIdleHardware) {
++            enableTetheringInternal(false /* disabled */, createPlaceholderRequest(type), null);
++        } else if (!mRoydIdleHardwareStopLogged) {
++            mRoydIdleHardwareStopLogged = true;
++            mLog.log("ROYD: skipping idle tethering stops for unadvertised container hardware");
++        }
+         mEntitlementMgr.stopProvisioningIfNeeded(type);
++    }
++
++    private boolean shouldSkipRoydIdleHardwareStop(int type) {
++        if ((type != TETHERING_WIFI && type != TETHERING_USB)
++                || !isRoydContainerWithoutSelinux()
++                || mRequestTracker.hasPendingOrServingRequest(type)) {
++            return false;
++        }
++        if (type == TETHERING_WIFI) {
++            if (hasSystemFeature(PackageManager.FEATURE_WIFI)) return false;
++        } else if (hasSystemFeature(PackageManager.FEATURE_USB_HOST)
++                || hasSystemFeature(PackageManager.FEATURE_USB_ACCESSORY)
++                || mRndisEnabled || mNcmEnabled
++                || mRequestTracker.hasPendingOrServingRequest(TETHERING_NCM)) {
++            return false;
++        }
++        for (int i = 0; i < mTetherStates.size(); i++) {
++            final int downstream = mTetherStates.valueAt(i).ipServer.interfaceType();
++            // Preserve cleanup of available, pending, local-only and errored interfaces.
++            if (downstream == type || (type == TETHERING_USB && downstream == TETHERING_NCM)) {
++                return false;
++            }
++        }
++        return true;
+     }
+
+     /**
+@@ -1059,6 +1090,11 @@
+     }
+
+     private int setEthernetTethering(final boolean enable) {
++        if (!enable && isRoydUnadvertisedEthernet()) {
++            // Existing requests and IpServers must still be shut down.
++            stopEthernetTethering();
++            return TETHER_ERROR_NO_ERROR;
++        }
+         final EthernetManager em = (EthernetManager) mContext.getSystemService(
+                 Context.ETHERNET_SERVICE);
+         if (enable) {
+@@ -1850,7 +1886,24 @@
+     }
+
+     private boolean isEthernetSupported() {
+-        return mContext.getSystemService(Context.ETHERNET_SERVICE) != null;
++        return !isRoydUnadvertisedEthernet()
++                && mContext.getSystemService(Context.ETHERNET_SERVICE) != null;
++    }
++
++    private boolean isRoydUnadvertisedEthernet() {
++        return isRoydContainerWithoutSelinux()
++                && !hasSystemFeature(PackageManager.FEATURE_ETHERNET)
++                && !hasSystemFeature(PackageManager.FEATURE_USB_HOST);
++    }
++
++    private static boolean isRoydContainerWithoutSelinux() {
++        if (!"1".equals(System.getenv("ROYD_CONTAINER"))) return false;
++        try {
++            android.system.Os.stat("/sys/fs/selinux/enforce");
++            return false;
++        } catch (android.system.ErrnoException error) {
++            return error.errno == android.system.OsConstants.ENOENT;
++        }
+     }
+
+     void setUsbTethering(boolean enable, IIntResultListener listener) {
+diff --git a/packages/modules/Connectivity/Tethering/src/com/android/networkstack/tethering/RequestTracker.java b/packages/modules/Connectivity/Tethering/src/com/android/networkstack/tethering/RequestTracker.java
+--- a/packages/modules/Connectivity/Tethering/src/com/android/networkstack/tethering/RequestTracker.java
++++ b/packages/modules/Connectivity/Tethering/src/com/android/networkstack/tethering/RequestTracker.java
+@@ -240,6 +240,14 @@
+         mServingRequests.entrySet().removeIf(e -> e.getValue().getTetheringType() == type);
+     }
+
++    boolean hasPendingOrServingRequest(int type) {
++        if (getNextPendingRequest(type) != null) return true;
++        for (TetheringRequest request : mServingRequests.values()) {
++            if (request.getTetheringType() == type) return true;
++        }
++        return false;
++    }
++
+     @VisibleForTesting
+     List<TetheringRequest> getServingTetheringRequests() {
+         return new ArrayList<>(mServingRequests.values());

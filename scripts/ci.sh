@@ -122,6 +122,7 @@ run ./android/scripts/android15-data-saver-container-test.sh
 run ./android/scripts/android15-metered-deny-container-test.sh 16
 run ./android/scripts/android15-data-saver-container-test.sh 16
 run ./android/scripts/android15-tethering-idle-container-test.sh
+run ./android/scripts/android16-tethering-idle-container-test.sh
 run ./android/scripts/android15-storage-capacity-container-test.sh
 run ./android/scripts/android15-gpu-memory-container-test.sh
 run ./android/scripts/android15-wifi-mac-container-test.sh

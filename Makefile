@@ -639,6 +639,10 @@ android15-inet-diag-container-test:
 android16-inet-diag-container-test:
 	./android/scripts/android16-inet-diag-container-test.sh
 
+.PHONY: android16-tethering-idle-container-test
+android16-tethering-idle-container-test:
+	./android/scripts/android16-tethering-idle-container-test.sh
+
 android15-preboot-service-wtf-container-test:
 	./android/scripts/android15-preboot-service-wtf-container-test.sh
 
