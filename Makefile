@@ -882,6 +882,10 @@ android15-tethering-idle-container-test:
 android15-storage-capacity-container-test:
 	./android/scripts/android15-storage-capacity-container-test.sh
 
+.PHONY: android16-storage-capacity-container-test
+android16-storage-capacity-container-test:
+	./android/scripts/android15-storage-capacity-container-test.sh 16
+
 runtime-storage-test:
 	./runtime/scripts/storage-test.sh
 

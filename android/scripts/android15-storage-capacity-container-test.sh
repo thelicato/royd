@@ -1,7 +1,19 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-patch=$root/android/patches/android-15.0.0_r36/0063-framework-report-container-storage-pool-capacity.patch
+android_version=${1:-15}
+fixture=$root/android/tests/fixtures/android15
+case "$android_version" in
+  15)
+    patch=$root/android/patches/android-15.0.0_r36/0063-framework-report-container-storage-pool-capacity.patch
+    manager_fixture=$fixture/StorageManager.java
+    ;;
+  16)
+    patch=$root/android/patches/android-16.0.0_r4/0040-framework-report-container-storage-pool-capacity.patch
+    manager_fixture=$root/android/tests/fixtures/android16/StorageManager.java
+    ;;
+  *) exit 2 ;;
+esac
 [ "$(grep -c '^diff --git ' "$patch")" -eq 2 ]
 ! grep -Eq '^\+.*(Math.min|Math.max|catch.*RuntimeException|catch.*IOException|setTotalBytes|getStorageSize\(|mVold)' "$patch"
 tmp=$(mktemp -d)
@@ -9,11 +21,19 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 manager=frameworks/base/core/java/android/os/storage/StorageManager.java
 service=frameworks/base/services/usage/java/com/android/server/usage/StorageStatsService.java
 mkdir -p "$tmp/$(dirname "$manager")" "$tmp/$(dirname "$service")"
-cp "$root/android/tests/fixtures/android15/StorageManager.java" "$tmp/$manager"
-cp "$root/android/tests/fixtures/android15/StorageStatsService.java" "$tmp/$service"
+cp "$manager_fixture" "$tmp/$manager"
+cp "$fixture/StorageStatsService.java" "$tmp/$service"
 patch --batch --fuzz=0 -p1 -d "$tmp" <"$patch" >/dev/null
-manager_source=${ROYD_ANDROID15_STORAGE_MANAGER_SOURCE:-$tmp/$manager}
-service_source=${ROYD_ANDROID15_STORAGE_STATS_SOURCE:-$tmp/$service}
+case "$android_version" in
+  15)
+    manager_source=${ROYD_ANDROID15_STORAGE_MANAGER_SOURCE:-$tmp/$manager}
+    service_source=${ROYD_ANDROID15_STORAGE_STATS_SOURCE:-$tmp/$service}
+    ;;
+  16)
+    manager_source=${ROYD_ANDROID16_STORAGE_MANAGER_SOURCE:-$tmp/$manager}
+    service_source=${ROYD_ANDROID16_STORAGE_STATS_SOURCE:-$tmp/$service}
+    ;;
+esac
 if [ -z "${ROYD_TEST_JAVA_HOME:-}" ]; then
   printf '%s\n' 'Java execution skipped: set ROYD_TEST_JAVA_HOME for storage-capacity contracts'
   exit 0
