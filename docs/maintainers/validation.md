@@ -111,11 +111,11 @@ python3 android/scripts/android15-sdk-library-context-check.py \
 
 On the rebuilt image, retain `cmd package art dump org.chromium.webview_shell`, exercise the ordinary WebView activity and require the packaged OAT to remain usable without forced compilation. Runtime history rejects a context-out-of-date diagnosis for the packaged Browser2 OAT. Inspect complete logs for other context regressions and preserve the independent AvatarPicker and Telecom checks, full runtime/Binder qualification and timed streaming. These checks do not establish a speed advantage or explain historical startup-health failures or ANRs.
 
-### Android 15 emergency Settings
+### Emergency SOS settings on Android 15 and 16
 
-The product omits EmergencyInfo's gesture provider. Its SDK35-only static Settings overlay declares the gesture unavailable to the dashboard and search, and provides a non-interactive, localised unavailable page for saved or forced links. Only this trusted build-input path is excluded from automatic RRO generation, so its XML uses Settings' own localised strings; enforcement for other overlays stays unchanged. Other Safety settings and the provider's normal failures remain unchanged. The direct-page resource is necessary because upstream display callbacks can query the provider even when a controller reports unavailable.
+The Android 15 and 16 products omit EmergencyInfo's gesture provider. Each product's static Settings overlay declares the gesture unavailable to the dashboard and search and supplies a localised unavailable page for direct links. Compiling the page into Settings lets it use the app's localised strings. The replacement page prevents display callbacks from querying the absent provider on a direct launch.
 
-After rebuilding, use a fresh disposable container and run the normal pre/post runtime checks around repeated dashboard and direct-page launches:
+After rebuilding, launch the dashboard and direct page repeatedly in a fresh container between the normal pre-workload and post-workload checks.
 
 ```sh
 docker exec "$royd_test_container" cmd overlay lookup com.android.settings com.android.settings:bool/config_show_emergency_gesture_settings

@@ -13,6 +13,8 @@ EOF_MAKE
   )
   if [ "$sdk" = 35 ]; then
     [ "$overlays" = 'device/royd/overlay/android15|device/royd/overlay/android15' ]
+  elif [ "$sdk" = 36 ]; then
+    [ "$overlays" = 'device/royd/overlay/android16|device/royd/overlay/android16' ]
   else
     [ "$overlays" = '|' ]
   fi
@@ -24,37 +26,40 @@ import sys
 import xml.etree.ElementTree as ET
 
 root = Path(sys.argv[1])
-settings = root / 'android/royd/device/royd/overlay/android15/packages/apps/Settings/res'
-config = ET.parse(settings / 'values/config.xml').getroot()
-assert config.tag == 'resources'
-assert len(config) == 4
-assert {flag.attrib.get('name') for flag in config} == {
-    'config_show_emergency_gesture_settings', 'config_show_wifi_settings',
-    'config_show_wifi_hotspot_settings', 'config_show_location_scanning',
-}
-for flag in config:
-    assert flag.tag == 'bool' and set(flag.attrib) == {'name'}
-    assert (flag.text or '').strip() == 'false'
-
-# A false availability flag alone is insufficient: DashboardFragment calls
-# displayPreference even on unavailable controllers during a forced page load.
-# The replacement page must never instantiate those provider-backed controls.
 android = '{http://schemas.android.com/apk/res/android}'
-page = ET.parse(settings / 'xml/emergency_gesture_settings.xml').getroot()
-assert page.tag == 'PreferenceScreen'
-assert page.attrib == {
-    android + 'title': '@string/emergency_gesture_screen_title',
-}
-assert len(page) == 1
-notice = page[0]
-assert notice.tag == 'Preference' and len(notice) == 0
-assert notice.attrib == {
-    android + 'key': 'emergency_gesture_unavailable',
-    android + 'title': '@string/device_info_not_available',
-    android + 'selectable': 'false',
-}
-assert {p.relative_to(settings).as_posix() for p in settings.rglob('*') if p.is_file()} == {
-    'values/config.xml', 'xml/emergency_gesture_settings.xml',
-}
+emergency = {'config_show_emergency_gesture_settings'}
+for version, expected_flags in (
+    (15, emergency | {
+        'config_show_wifi_settings', 'config_show_wifi_hotspot_settings',
+        'config_show_location_scanning',
+    }),
+    (16, emergency),
+):
+    settings = root / f'android/royd/device/royd/overlay/android{version}/packages/apps/Settings/res'
+    config = ET.parse(settings / 'values/config.xml').getroot()
+    assert config.tag == 'resources'
+    assert len(config) == len(expected_flags)
+    assert {flag.attrib.get('name') for flag in config} == expected_flags
+    for flag in config:
+        assert flag.tag == 'bool' and set(flag.attrib) == {'name'}
+        assert (flag.text or '').strip() == 'false'
+
+    # A direct link still inflates every controller in the selected page.
+    page = ET.parse(settings / 'xml/emergency_gesture_settings.xml').getroot()
+    assert page.tag == 'PreferenceScreen'
+    assert page.attrib == {
+        android + 'title': '@string/emergency_gesture_screen_title',
+    }
+    assert len(page) == 1
+    notice = page[0]
+    assert notice.tag == 'Preference' and len(notice) == 0
+    assert notice.attrib == {
+        android + 'key': 'emergency_gesture_unavailable',
+        android + 'title': '@string/device_info_not_available',
+        android + 'selectable': 'false',
+    }
+    assert {p.relative_to(settings).as_posix() for p in settings.rglob('*') if p.is_file()} == {
+        'values/config.xml', 'xml/emergency_gesture_settings.xml',
+    }
 PY
-printf '%s\n' 'Android 15 emergency Settings product/forced-link contracts passed'
+printf '%s\n' 'Android 15 and 16 emergency Settings product and direct-link contracts passed'
