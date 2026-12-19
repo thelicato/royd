@@ -1,0 +1,48 @@
+diff --git a/system/core/init/init.cpp b/system/core/init/init.cpp
+--- a/system/core/init/init.cpp
++++ b/system/core/init/init.cpp
+@@ -869,6 +869,35 @@
+ #undef CHECKCALL
+ }
+
++static void MountRoydContainerMnt() {
++    if (!IsRoydSelinuxUnavailable() || getenv(kEnvFirstStageStartedAt) != nullptr) {
++        return;
++    }
++
++    constexpr auto path = "/mnt";
++    struct statx root;
++    struct statx staging;
++    constexpr unsigned fields = STATX_MNT_ID | STATX_TYPE;
++    if (statx(AT_FDCWD, "/", AT_SYMLINK_NOFOLLOW, fields, &root) == -1 ||
++        statx(AT_FDCWD, path, AT_SYMLINK_NOFOLLOW, fields, &staging) == -1) {
++        PLOG(FATAL) << "Unable to inspect Android runtime staging directory";
++    }
++    if ((root.stx_mask & fields) != fields || (staging.stx_mask & fields) != fields ||
++        !S_ISDIR(staging.stx_mode)) {
++        LOG(FATAL) << "Android runtime staging is missing a directory or mount identity";
++    }
++    if (root.stx_mnt_id != staging.stx_mnt_id) {
++        return;
++    }
++
++    // Supply the first-stage staging mount before init creates vold's directories.
++    if (mount("tmpfs", path, "tmpfs", MS_NOEXEC | MS_NOSUID | MS_NODEV,
++              "mode=0755,uid=0,gid=1000") == -1) {
++        PLOG(FATAL) << "Failed to mount Android runtime staging tmpfs at /mnt";
++    }
++    LOG(INFO) << "ROYD: mounted Android runtime staging tmpfs at /mnt";
++}
++
+ static Result<void> PrepareRoydAconfigMount(const BuiltinArguments&) {
+     if (!IsRoydSelinuxUnavailable()) return {};
+
+@@ -1111,6 +1140,8 @@
+         PLOG(FATAL) << "Could not set $PATH to '" << _PATH_DEFPATH << "' in second stage";
+     }
+
++    MountRoydContainerMnt();
++
+     // Init should not crash because of a dependence on any other process, therefore we ignore
+     // SIGPIPE and handle EPIPE at the call site directly.  Note that setting a signal to SIG_IGN
+     // is inherited across exec, but custom signal handlers are not.  Since we do not want to

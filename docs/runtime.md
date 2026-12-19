@@ -61,6 +61,8 @@ Android 16's CLAT startup check accepts an unsupported SELinux xattr only on the
 
 Under the container SELinux gate, Android 16 reports the unrounded capacity of the filesystem backing `/data` through the primary storage helpers and the internal-volume StorageStats API. This is the capacity of the shared backing pool. A volume or container quota requires separate accounting.
 
+Android 16 second-stage init supplies the stock `/mnt` staging tmpfs under the container SELinux gate when `/mnt` is part of the OCI root filesystem. Vold uses this writable staging area to mount and publish emulated storage for Android apps.
+
 Android 16 init gives `/metadata/aconfig` a restricted, writable bind mount when the directory is on the container root mount. This lets stock aconfigd finish initialising the built image's flag maps after the root becomes read-only. An explicitly mounted metadata filesystem keeps its own storage and mount policy.
 
 Android 16 init reads the entrypoint's resource-profile properties before publishing boot defaults. The low-memory profile uses the AOSP 512 MB-class Dalvik preset and retains per-app memory cgroups.

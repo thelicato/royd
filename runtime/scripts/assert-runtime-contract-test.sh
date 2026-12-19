@@ -745,6 +745,12 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_USER_STORAGE_ALIAS='12:41 1000:1000 771 di
   exit 1
 fi
 grep -Fq 'Android 16 user 0 storage roots or Settings app data are invalid' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_EMULATED_STORAGE=1 \
+    "$script_dir/assert-runtime.sh" android16-missing-emulated-storage >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted missing Android 16 emulated storage' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 emulated storage is not mounted' "$tmp/error"
 for reply_rule in '' '31999: from all lookup legacy_network' '31000: from all lookup main'; do
   if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_OCI_REPLY_RULE="$reply_rule" \
       "$script_dir/assert-runtime.sh" android16-bad-reply-route >"$tmp/error" 2>&1; then

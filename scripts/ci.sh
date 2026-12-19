@@ -145,6 +145,7 @@ run ./android/scripts/android16-watchdog-container-test.sh
 run ./android/scripts/android15-anr-timer-container-test.sh
 run ./android/scripts/android15-tcp-diag-container-test.sh
 run ./android/scripts/android15-mnt-tmpfs-container-test.sh
+run ./android/scripts/android16-mnt-tmpfs-container-test.sh
 run ./android/scripts/android15-audio-activity-manager-container-test.sh
 run ./android/scripts/android15-audio-sensor-privacy-container-test.sh
 run ./android/scripts/android15-audio-sensor-privacy-locking-test.sh

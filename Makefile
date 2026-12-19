@@ -895,6 +895,10 @@ runtime-storage-contract-test:
 android15-mnt-tmpfs-container-test:
 	./android/scripts/android15-mnt-tmpfs-container-test.sh
 
+.PHONY: android16-mnt-tmpfs-container-test
+android16-mnt-tmpfs-container-test:
+	./android/scripts/android16-mnt-tmpfs-container-test.sh
+
 android15-audio-activity-manager-container-test:
 	./android/scripts/android15-audio-activity-manager-container-test.sh
 

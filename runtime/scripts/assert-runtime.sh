@@ -167,6 +167,16 @@ if [ "$sdk" = 36 ]; then
     printf 'error: Android 16 user 0 storage roots or Settings app data are invalid in %s\n' "$container" >&2
     exit 1
   fi
+  if ! docker exec "$container" sh -c '
+    # royd-runtime-emulated-storage-test
+    set -e
+    grep -F " /mnt rw," /proc/1/mountinfo | grep -Fq " - tmpfs tmpfs rw,"
+    grep -F " /storage/emulated rw," /proc/1/mountinfo | grep -Fq " - fuse /dev/fuse rw,"
+    test -d /storage/emulated/0
+  '; then
+    printf 'error: Android 16 emulated storage is not mounted in %s\n' "$container" >&2
+    exit 1
+  fi
   assert_property init.svc.vendor.power-default running
   assert_property init.svc.netd running
   assert_property media.c2.hal.selection aidl
