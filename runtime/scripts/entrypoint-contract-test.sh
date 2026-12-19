@@ -130,25 +130,32 @@ cmp "$tmp/headless.expected" "$tmp/headless.conf"
 ! grep -q '^ro.sf.lcd_density=' "$tmp/headless-resource.prop"
 ! grep -q '^ro.sf.lcd_density=' "$tmp/non-executable-resource.prop"
 
-for selected_dpi in 1 160 240 320 2000 000240; do
-  run_entrypoint "$tmp/graphical-release" "$tmp/density.conf" "$tmp/density.prop" \
-    "royd.dpi=$selected_dpi"
-  expected_dpi=$selected_dpi
-  [ "$selected_dpi" != 000240 ] || expected_dpi=240
-  grep -Fxq "ROYD_DPI=$expected_dpi" "$tmp/density.conf"
-  grep -Fxq "ro.sf.lcd_density=$expected_dpi" "$tmp/density.prop"
-done
-for invalid_dpi in 0 00 000 2001 99999 999999999999999999999999; do
-  if run_entrypoint "$tmp/graphical-release" "$tmp/bad-density.conf" "$tmp/bad-density.prop" \
-      "royd.dpi=$invalid_dpi" >/dev/null 2>&1; then
-    printf 'error: entrypoint accepted invalid Android 15 dpi: %s\n' "$invalid_dpi" >&2
-    exit 1
-  fi
+for version in 15 16; do
+  printf 'ROYD_ANDROID_VERSION=%s\nROYD_HAL_PROFILE=graphical\n' "$version" >"$tmp/density-release"
+  for selected_dpi in 1 160 240 320 2000 000240; do
+    run_entrypoint "$tmp/density-release" "$tmp/density.conf" "$tmp/density.prop" \
+      "royd.dpi=$selected_dpi"
+    expected_dpi=$selected_dpi
+    [ "$selected_dpi" != 000240 ] || expected_dpi=240
+    grep -Fxq "ROYD_DPI=$expected_dpi" "$tmp/density.conf"
+    grep -Fxq "ro.sf.lcd_density=$expected_dpi" "$tmp/density.prop"
+  done
+  for invalid_dpi in 0 00 000 2001 99999 999999999999999999999999; do
+    if run_entrypoint "$tmp/density-release" "$tmp/bad-density.conf" "$tmp/bad-density.prop" \
+        "royd.dpi=$invalid_dpi" >/dev/null 2>&1; then
+      printf 'error: entrypoint accepted invalid Android %s dpi: %s\n' "$version" "$invalid_dpi" >&2
+      exit 1
+    fi
+  done
 done
 for version in 8.0 14 16 17; do
   printf 'ROYD_ANDROID_VERSION=%s\nROYD_HAL_PROFILE=graphical\n' "$version" >"$tmp/other-release"
   run_entrypoint "$tmp/other-release" "$tmp/other.conf" "$tmp/other.prop"
-  ! grep -q '^ro.sf.lcd_density=' "$tmp/other.prop"
+  if [ "$version" = 16 ]; then
+    grep -Fxq 'ro.sf.lcd_density=240' "$tmp/other.prop"
+  else
+    ! grep -q '^ro.sf.lcd_density=' "$tmp/other.prop"
+  fi
   ! grep -q '^ro.adb.secure=' "$tmp/other.prop"
   if run_entrypoint "$tmp/other-release" "$tmp/unsupported-auth.conf" "$tmp/unsupported-auth.prop" \
       royd.adb_auth=required >/dev/null 2>&1; then

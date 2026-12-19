@@ -99,9 +99,7 @@ royd.fps
 royd.resource_profile
 ```
 
-The OCI entrypoint validates those values, writes `/royd-runtime.conf` and the selected Android 15 properties to `/royd-resource.prop`, then uses `exec /init`. Android init therefore becomes PID 1 without receiving unsupported container arguments. Under the explicit royd container and SELinux-disabled gate, Android 15 loads the resource file before publishing boot properties. During Android `early-init`, `royd-display-bootstrap` publishes the validated display values as `vendor.royd.display.*` properties before graphics setup. The royd allocator consumes those properties when the virtual framebuffer is opened.
-
-This removes the previous post-boot `wm` and settings mutation path. Display size, density metadata, and frame-rate metadata are now established before SurfaceFlinger starts.
+The OCI entrypoint validates those values, writes `/royd-runtime.conf` and `/royd-resource.prop`, then uses `exec /init` so Android init becomes PID 1. Under the container SELinux gate, Android 15 and 16 load the selected logical density as `ro.sf.lcd_density` before publishing boot properties. During `early-init`, `royd-display-bootstrap` publishes the validated display values as `vendor.royd.display.*` properties. The royd allocator consumes them when it opens the virtual framebuffer.
 
 ## Root filesystem packaging
 

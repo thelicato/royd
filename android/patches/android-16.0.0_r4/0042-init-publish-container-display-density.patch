@@ -1,0 +1,11 @@
+diff --git a/system/core/init/property_service.cpp b/system/core/init/property_service.cpp
+--- a/system/core/init/property_service.cpp
++++ b/system/core/init/property_service.cpp
+@@ -1225,6 +1225,7 @@
+                 "ro.vendor.royd.resource_profile",
+                 "ro.config.low_ram",
+                 "ro.config.per_app_memcg",
++                "ro.sf.lcd_density",
+                 "dalvik.vm.heapstartsize",
+                 "dalvik.vm.heapgrowthlimit",
+                 "dalvik.vm.heapsize",

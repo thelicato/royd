@@ -86,7 +86,7 @@ positive_integer height "$height"
 positive_integer dpi "$dpi"
 positive_integer fps "$fps"
 
-if [ "$android_version" = 15 ]; then
+if [ "$android_version" = 15 ] || [ "$android_version" = 16 ]; then
   # Match the display bootstrap range and publish one canonical density value.
   while [ "${dpi#0}" != "$dpi" ]; do dpi=${dpi#0}; done
   case "$dpi" in
@@ -146,8 +146,10 @@ umask 077
   echo "dalvik.vm.heaptargetutilization=$heap_target"
   echo "dalvik.vm.heapminfree=$heap_min_free"
   echo "dalvik.vm.heapmaxfree=$heap_max_free"
-  if [ "$android_version" = 15 ]; then
+  if [ "$android_version" = 15 ] || [ "$android_version" = 16 ]; then
     echo "ro.sf.lcd_density=$dpi"
+  fi
+  if [ "$android_version" = 15 ]; then
     echo "ro.adb.secure=$adb_secure"
   fi
 } > "$resource_file"

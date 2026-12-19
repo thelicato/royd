@@ -3,6 +3,7 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 patch="$root/android/patches/android-16.0.0_r4/0034-init-load-container-resource-profile.patch"
+density_patch="$root/android/patches/android-16.0.0_r4/0042-init-publish-container-display-density.patch"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -18,7 +19,8 @@ cat >"$tmp/profile.cpp" <<'CPP'
 
 static const char* marker;
 static int enforce_error, selinux, loads;
-static bool unreadable, omitted;
+static bool unreadable;
+static const char* omitted;
 static std::map<std::string, std::string> input;
 
 static const char* mockGetenv(const char* name) {
@@ -40,7 +42,7 @@ static ReadResult load_properties_from_file(const char* name, const char* filter
     assert(!std::strcmp(name, "/royd-resource.prop") && filter == nullptr);
     ++loads;
     *props = input;
-    if (omitted) props->erase("dalvik.vm.heapgrowthlimit");
+    if (omitted) props->erase(omitted);
     return {};
 }
 static std::ostream& checked(bool condition) {
@@ -60,6 +62,7 @@ awk '
   copy && /^\+/ { print substr($0, 2) }
   copy && /^     for \(const auto& \[name, value\] : properties\)/ { exit }
 ' "$patch" >>"$tmp/profile.cpp"
+patch -s --fuzz=0 "$tmp/profile.cpp" <"$density_patch"
 cat >>"$tmp/profile.cpp" <<'CPP'
 }
 int main() {
@@ -68,16 +71,19 @@ int main() {
              {"dalvik.vm.heapstartsize", "5m"}, {"dalvik.vm.heapgrowthlimit", "48m"},
              {"dalvik.vm.heapsize", "128m"}, {"dalvik.vm.heaptargetutilization", "0.75"},
              {"dalvik.vm.heapminfree", "512k"}, {"dalvik.vm.heapmaxfree", "2m"},
-             {"ro.adb.secure", "0"}, {"unrelated.property", "unexpected"}};
+             {"ro.sf.lcd_density", "240"}, {"ro.adb.secure", "0"},
+             {"unrelated.property", "unexpected"}};
     for (const char* value : {static_cast<const char*>(nullptr), "", "0", "true", "1"})
     for (int probe : {0, ENOENT, EACCES, EIO})
     for (int state : {-1, 0, 1})
     for (bool fail : {false, true})
-    for (bool missing : {false, true}) {
+    for (const char* missing : {static_cast<const char*>(nullptr), "dalvik.vm.heapgrowthlimit",
+                               "ro.sf.lcd_density"}) {
         marker = value; enforce_error = probe; selinux = state;
         loads = 0; unreadable = fail; omitted = missing;
         const bool gated = value && !std::strcmp(value, "1") && probe == ENOENT && state == 0;
         std::map<std::string, std::string> actual{{"ro.adb.secure", "1"},
+                                                 {"ro.sf.lcd_density", "213"},
                                                  {"dalvik.vm.heapgrowthlimit", "16m"}};
         bool rejected = false;
         try { publish(actual); } catch (int) { rejected = true; }
@@ -85,10 +91,13 @@ int main() {
         assert(rejected == (gated && (fail || missing)));
         assert(actual.at("ro.adb.secure") == "1");
         assert(actual.count("unrelated.property") == 0);
-        if (!rejected) assert(actual.at("dalvik.vm.heapgrowthlimit") == (gated ? "48m" : "16m"));
+        if (!rejected) {
+            assert(actual.at("dalvik.vm.heapgrowthlimit") == (gated ? "48m" : "16m"));
+            assert(actual.at("ro.sf.lcd_density") == (gated ? "240" : "213"));
+        }
     }
 }
 CPP
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$tmp/profile.cpp" -o "$tmp/profile"
 "$tmp/profile"
-printf '%s\n' 'Android 16 early resource-profile gate and property scope passed'
+printf '%s\n' 'Android 16 early resource-profile and display-density properties passed'

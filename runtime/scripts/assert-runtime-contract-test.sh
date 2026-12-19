@@ -727,6 +727,18 @@ chmod +x "$tmp/docker"
 PATH="$tmp:$PATH" MOCK_SDK=35 "$script_dir/assert-runtime.sh" android15 >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=34 "$script_dir/assert-runtime.sh" android14 >/dev/null
 PATH="$tmp:$PATH" MOCK_SDK=36 "$script_dir/assert-runtime.sh" android16 >/dev/null
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_LOGICAL_DENSITY=1 \
+    "$script_dir/assert-runtime.sh" android16-wrong-density-property >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted an incorrect Android 16 logical density property' >&2
+  exit 1
+fi
+grep -Fq 'ro.sf.lcd_density expected 240, got 213' "$tmp/error"
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_EFFECTIVE_DENSITY=fallback \
+    "$script_dir/assert-runtime.sh" android16-fallback-density >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted fallback Android 16 effective density' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 effective display density does not match 240 dpi' "$tmp/error"
 if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_BAD_APPWIDGET=1 \
     "$script_dir/assert-runtime.sh" android16-missing-appwidget >"$tmp/error" 2>&1; then
   printf '%s\n' 'error: runtime assertion accepted Android 16 graphical without AppWidget' >&2
