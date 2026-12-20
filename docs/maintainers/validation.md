@@ -125,6 +125,10 @@ docker exec "$royd_test_container" am start -W -f 0x10008000 -n com.android.sett
 
 The flags create a new activity task without stopping the process. Verify a fresh fragment-launch event: changing extras on an existing task can merely bring the old page forward. Require the resolved flag to be `false`, no SOS control on the dashboard, an unavailable notice without switches or provider-backed preferences on the direct page, and unchanged Settings/SystemServer identities with no retained Settings crash or provider-query error. Check that search excludes the disabled page. Retain UI, logs and inspect evidence, then run the unchanged full qualification and five-minute scrcpy gate in fresh directories. A successful launch or recovered Settings process does not erase a crash. `make android15-settings-emergency-test` checks version selection and safe overlay contents; repository tests alone do not qualify the rebuilt image.
 
+### Android 16 hotspot search
+
+On Android 16, hotspot indexing uses the existing XML and raw-data exclusions when Wi-Fi is undeclared and the container SELinux gate applies. It avoids initialising Wi-Fi hotspot controllers or registering the hotspot callback on those images. Validate the `wifi_tether_settings_screen` exclusion, the inherited hotspot keys and real indexable rows with the stock Settings search provider.
+
 ### Android 15 Settings search capabilities
 
 Configure Wi-Fi guards the combined `getPreferenceControllers` hook because the base class appends XML-defined controllers after code-created controllers. Returning an empty code-created list alone does not avoid unavailable hardware lookups. Contracts execute the pinned upstream assembly and preserve stock code/XML assembly outside the capability gate.

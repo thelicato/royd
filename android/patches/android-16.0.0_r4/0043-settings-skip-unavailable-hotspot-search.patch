@@ -1,0 +1,139 @@
+diff --git a/packages/apps/Settings/src/com/android/settings/wifi/tether/WifiTetherSettings.java b/packages/apps/Settings/src/com/android/settings/wifi/tether/WifiTetherSettings.java
+--- a/packages/apps/Settings/src/com/android/settings/wifi/tether/WifiTetherSettings.java
++++ b/packages/apps/Settings/src/com/android/settings/wifi/tether/WifiTetherSettings.java
+@@ -15,33 +15,38 @@
+  */
+
+ package com.android.settings.wifi.tether;
+
+ import static android.net.wifi.WifiManager.WIFI_AP_STATE_CHANGED_ACTION;
+ import static android.view.View.INVISIBLE;
+ import static android.view.View.VISIBLE;
+
+ import static com.android.settings.wifi.WifiUtils.canShowWifiHotspot;
+
+ import android.app.settings.SettingsEnums;
+ import android.content.BroadcastReceiver;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
++import android.content.pm.PackageManager;
+ import android.net.wifi.SoftApConfiguration;
+ import android.os.Bundle;
++import android.os.SELinux;
+ import android.os.UserManager;
++import android.system.ErrnoException;
++import android.system.Os;
++import android.system.OsConstants;
+ import android.util.Log;
+
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import androidx.annotation.VisibleForTesting;
+ import androidx.preference.Preference;
+
+ import com.android.settings.R;
+ import com.android.settings.SettingsActivity;
+ import com.android.settings.dashboard.RestrictedDashboardFragment;
+ import com.android.settings.overlay.FeatureFactory;
+ import com.android.settings.search.BaseSearchIndexProvider;
+ import com.android.settings.widget.SettingsMainSwitchBar;
+ import com.android.settings.wifi.WifiUtils;
+ import com.android.settings.wifi.repository.SharedConnectivityRepository;
+@@ -370,69 +375,95 @@
+
+         SearchIndexProvider(int xmlRes) {
+             super(xmlRes);
+             mWifiRestriction = new WifiRestriction();
+             mIsInstantHotspotEnabled = SharedConnectivityRepository.isDeviceConfigEnabled();
+         }
+
+         @VisibleForTesting
+         SearchIndexProvider(int xmlRes, WifiRestriction wifiRestriction,
+                 boolean isInstantHotspotEnabled) {
+             super(xmlRes);
+             mWifiRestriction = wifiRestriction;
+             mIsInstantHotspotEnabled = isInstantHotspotEnabled;
+         }
+
++        private static boolean isRoydWifiUnavailable(Context context) {
++            if (context == null || !"1".equals(System.getenv("ROYD_CONTAINER"))
++                    || SELinux.isSELinuxEnabled()) {
++                return false;
++            }
++            try {
++                Os.stat("/sys/fs/selinux/enforce");
++            } catch (ErrnoException e) {
++                return e.errno == OsConstants.ENOENT
++                        && !context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI);
++            }
++            return false;
++        }
++
+         @Override
+         public List<String> getNonIndexableKeys(Context context) {
+             final List<String> keys = super.getNonIndexableKeys(context);
++            if (isRoydWifiUnavailable(context)) {
++                keys.add(KEY_WIFI_TETHER_SCREEN);
++                return keys;
++            }
+
+             if (!mWifiRestriction.isTetherAvailable(context)
+                     || !mWifiRestriction.isHotspotAvailable(context)) {
+                 keys.add(KEY_WIFI_TETHER_NETWORK_NAME);
+                 keys.add(KEY_WIFI_TETHER_SECURITY);
+                 keys.add(KEY_WIFI_HOTSPOT_SECURITY);
+                 keys.add(KEY_WIFI_TETHER_NETWORK_PASSWORD);
+                 keys.add(KEY_WIFI_TETHER_AUTO_OFF);
+                 keys.add(KEY_WIFI_TETHER_MAXIMIZE_COMPATIBILITY);
+                 keys.add(KEY_WIFI_HOTSPOT_SPEED);
+                 keys.add(KEY_INSTANT_HOTSPOT);
+             } else {
+                 if (!isSpeedFeatureAvailable()) {
+                     keys.add(KEY_WIFI_HOTSPOT_SECURITY);
+                     keys.add(KEY_WIFI_HOTSPOT_SPEED);
+                 }
+                 if (!mIsInstantHotspotEnabled) {
+                     keys.add(KEY_INSTANT_HOTSPOT);
+                 }
+             }
+
+             // Remove duplicate
+             keys.add(KEY_WIFI_TETHER_SCREEN);
+             return keys;
+         }
+
+         @Override
+         protected boolean isPageSearchEnabled(Context context) {
+-            if (context == null) {
++            if (context == null || isRoydWifiUnavailable(context)) {
+                 return false;
+             }
+             UserManager userManager = context.getSystemService(UserManager.class);
+             if (userManager == null || !userManager.isAdminUser()) {
+                 return false;
+             }
+             return WifiUtils.canShowWifiHotspot(context);
++        }
++
++        @Override
++        public List<AbstractPreferenceController> getPreferenceControllers(Context context) {
++            if (isRoydWifiUnavailable(context)) {
++                return new ArrayList<>();
++            }
++            return super.getPreferenceControllers(context);
+         }
+
+         @Override
+         public List<AbstractPreferenceController> createPreferenceControllers(Context context) {
+             return buildPreferenceControllers(context, null /* listener */);
+         }
+
+         @VisibleForTesting
+         boolean isSpeedFeatureAvailable() {
+             return FeatureFactory.getFeatureFactory().getWifiFeatureProvider()
+                     .getWifiHotspotRepository().isSpeedFeatureAvailable();
+         }
+     }
+
+     @VisibleForTesting
