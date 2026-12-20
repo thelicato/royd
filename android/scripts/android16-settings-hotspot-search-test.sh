@@ -162,17 +162,10 @@ fixture += '''
 (output / 'HotspotSearchTest.java').write_text(fixture)
 PY
 
-if [ -n "${ROYD_TEST_JAVA_HOME:-}" ]; then
-  javac=$ROYD_TEST_JAVA_HOME/bin/javac
-  java=$ROYD_TEST_JAVA_HOME/bin/java
-else
-  javac=javac
-  java=java
-fi
-if command -v "$javac" >/dev/null 2>&1 && command -v "$java" >/dev/null 2>&1; then
-  "$javac" -d "$tmp" "$tmp/HotspotSearchTest.java"
-  "$java" -cp "$tmp" HotspotSearchTest
-  printf '%s\n' 'Android 16 hotspot search gate, inherited exclusions and stock failures passed'
-else
+if [ -z "${ROYD_TEST_JAVA_HOME:-}" ]; then
   printf '%s\n' 'Android 16 hotspot source extracted. Set ROYD_TEST_JAVA_HOME to run the Java contract.'
+  exit 0
 fi
+"$ROYD_TEST_JAVA_HOME/bin/javac" -d "$tmp" "$tmp/HotspotSearchTest.java"
+"$ROYD_TEST_JAVA_HOME/bin/java" -cp "$tmp" HotspotSearchTest
+printf '%s\n' 'Android 16 hotspot search gate, inherited exclusions and stock failures passed'
