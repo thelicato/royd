@@ -1,0 +1,64 @@
+diff --git a/frameworks/base/packages/SettingsLib/src/com/android/settingslib/bluetooth/BluetoothUtils.java b/frameworks/base/packages/SettingsLib/src/com/android/settingslib/bluetooth/BluetoothUtils.java
+--- a/frameworks/base/packages/SettingsLib/src/com/android/settingslib/bluetooth/BluetoothUtils.java
++++ b/frameworks/base/packages/SettingsLib/src/com/android/settingslib/bluetooth/BluetoothUtils.java
+@@ -30,19 +30,23 @@
+ import android.graphics.drawable.BitmapDrawable;
+ import android.graphics.drawable.Drawable;
+ import android.hardware.input.InputManager;
+ import android.media.AudioDeviceAttributes;
+ import android.media.AudioDeviceInfo;
+ import android.media.AudioManager;
+ import android.net.Uri;
++import android.os.SELinux;
+ import android.os.SystemClock;
+ import android.provider.DeviceConfig;
+ import android.provider.MediaStore;
+ import android.provider.Settings;
+ import android.sysprop.BluetoothProperties;
++import android.system.ErrnoException;
++import android.system.Os;
++import android.system.OsConstants;
+ import android.text.TextUtils;
+ import android.util.Log;
+ import android.util.Pair;
+ import android.view.InputDevice;
+
+ import androidx.annotation.DrawableRes;
+ import androidx.annotation.IntRange;
+@@ -690,16 +694,36 @@
+         int groupId = getGroupId(cachedDevice);
+         return activeGroupIds.size() == 1
+                 && !activeGroupIds.contains(groupId)
+                 && connectedGroupIds.size() == 2
+                 && connectedGroupIds.contains(groupId);
+     }
+
++    private static boolean isRoydBluetoothUnavailable(@Nullable Context context) {
++        if (context == null || !"1".equals(System.getenv("ROYD_CONTAINER"))
++                || SELinux.isSELinuxEnabled()) {
++            return false;
++        }
++        try {
++            Os.stat("/sys/fs/selinux/enforce");
++        } catch (ErrnoException e) {
++            if (e.errno == OsConstants.ENOENT) {
++                final PackageManager packages = context.getPackageManager();
++                return !packages.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
++                        && !packages.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE);
++            }
++        }
++        return false;
++    }
++
+     /** Returns if the le audio sharing UI is available. */
+     public static boolean isAudioSharingUIAvailable(@Nullable Context context) {
++        if (isRoydBluetoothUnavailable(context)) {
++            return false;
++        }
+         return (Flags.enableLeAudioSharing()
+                 || (context != null && Flags.audioSharingDeveloperOption()
+                 && getAudioSharingPreviewValue(context.getContentResolver())))
+                 && isAudioSharingSupported();
+     }
+
+     /** Returns if the le audio sharing hysteresis mode fix is available. */

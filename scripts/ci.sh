@@ -106,6 +106,7 @@ run ./android/scripts/android15-settings-emergency-test.sh
 run ./android/scripts/android15-settings-search-container-test.sh
 run ./android/scripts/android15-settings-service-container-test.sh
 run ./android/scripts/android16-settings-hotspot-search-test.sh
+run ./android/scripts/android16-audio-sharing-ui-test.sh
 run ./android/scripts/android15-settings-hearing-aid-container-test.sh
 run ./android/scripts/android15-settings-saved-bluetooth-container-test.sh
 run ./android/scripts/android15-settings-printing-container-test.sh
