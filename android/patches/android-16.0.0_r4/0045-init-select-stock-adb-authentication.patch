@@ -1,0 +1,12 @@
+diff --git a/system/core/init/property_service.cpp b/system/core/init/property_service.cpp
+--- a/system/core/init/property_service.cpp
++++ b/system/core/init/property_service.cpp
+@@ -1228,2 +1228,3 @@
+                 "ro.sf.lcd_density",
++                "ro.adb.secure",
+                 "dalvik.vm.heapstartsize",
+@@ -1248,2 +1249,4 @@
+         }
++        const auto& adb_secure = properties.at("ro.adb.secure");
++        CHECK(adb_secure == "0" || adb_secure == "1") << "Invalid royd ADB authentication property";
+     }

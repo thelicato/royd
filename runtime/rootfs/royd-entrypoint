@@ -69,8 +69,8 @@ done
 case "$adb_auth" in
   disabled) adb_secure=0 ;;
   required)
-    if [ "$android_version" != 15 ]; then
-      echo "royd: required ADB authentication needs Android 15, got $android_version" >&2
+    if [ "$android_version" != 15 ] && [ "$android_version" != 16 ]; then
+      echo "royd: required ADB authentication needs Android 15 or 16, got $android_version" >&2
       exit 64
     fi
     adb_secure=1
@@ -148,8 +148,6 @@ umask 077
   echo "dalvik.vm.heapmaxfree=$heap_max_free"
   if [ "$android_version" = 15 ] || [ "$android_version" = 16 ]; then
     echo "ro.sf.lcd_density=$dpi"
-  fi
-  if [ "$android_version" = 15 ]; then
     echo "ro.adb.secure=$adb_secure"
   fi
 } > "$resource_file"

@@ -92,22 +92,29 @@ cmp "$tmp/graphical-resource.expected" "$tmp/builtin-only-resource.prop"
 
 # Authentication is selected before init publishes read-only boot properties.
 # Its required mode must also work without pre-init external tools.
-PATH="$tmp/no-external-tools" \
-  ROYD_RELEASE_FILE="$tmp/graphical-release" \
-  ROYD_RUNTIME_CONFIG="$tmp/auth.conf" \
-  ROYD_RESOURCE_CONFIG="$tmp/auth.prop" \
-  ROYD_ENTRYPOINT_TEST_ONLY=1 \
-  /bin/sh "$entrypoint" royd.adb_auth=required \
+for version in 15 16; do
+  sed "s/^ROYD_ANDROID_VERSION=.*/ROYD_ANDROID_VERSION=$version/" \
+    "$tmp/graphical-release" >"$tmp/auth-release"
+  run_entrypoint "$tmp/auth-release" "$tmp/no-auth.conf" "$tmp/no-auth.prop" \
     royd.width=360 royd.height=640 royd.dpi=160 royd.fps=24
-cmp "$tmp/graphical.expected" "$tmp/auth.conf"
-sed 's/ro.adb.secure=0/ro.adb.secure=1/' "$tmp/graphical-resource.expected" >"$tmp/auth.expected"
-cmp "$tmp/auth.expected" "$tmp/auth.prop"
-for invalid_auth in '' true false 0 1 optional Required; do
-  if run_entrypoint "$tmp/graphical-release" "$tmp/bad-auth.conf" "$tmp/bad-auth.prop" \
-      "royd.adb_auth=$invalid_auth" >/dev/null 2>&1; then
-    printf 'error: entrypoint accepted invalid ADB authentication mode: %s\n' "$invalid_auth" >&2
-    exit 1
-  fi
+  cmp "$tmp/graphical-resource.expected" "$tmp/no-auth.prop"
+  PATH="$tmp/no-external-tools" \
+    ROYD_RELEASE_FILE="$tmp/auth-release" \
+    ROYD_RUNTIME_CONFIG="$tmp/auth.conf" \
+    ROYD_RESOURCE_CONFIG="$tmp/auth.prop" \
+    ROYD_ENTRYPOINT_TEST_ONLY=1 \
+    /bin/sh "$entrypoint" royd.adb_auth=required \
+      royd.width=360 royd.height=640 royd.dpi=160 royd.fps=24
+  cmp "$tmp/graphical.expected" "$tmp/auth.conf"
+  sed 's/ro.adb.secure=0/ro.adb.secure=1/' "$tmp/graphical-resource.expected" >"$tmp/auth.expected"
+  cmp "$tmp/auth.expected" "$tmp/auth.prop"
+  for invalid_auth in '' true false 0 1 optional Required; do
+    if run_entrypoint "$tmp/auth-release" "$tmp/bad-auth.conf" "$tmp/bad-auth.prop" \
+        "royd.adb_auth=$invalid_auth" >/dev/null 2>&1; then
+      printf 'error: entrypoint accepted invalid ADB authentication mode: %s\n' "$invalid_auth" >&2
+      exit 1
+    fi
+  done
 done
 
 if grep -Eq '(^|[[:space:]])printf([[:space:]]|$)' "$entrypoint"; then
@@ -148,14 +155,10 @@ for version in 15 16; do
     fi
   done
 done
-for version in 8.0 14 16 17; do
+for version in 8.0 14 17; do
   printf 'ROYD_ANDROID_VERSION=%s\nROYD_HAL_PROFILE=graphical\n' "$version" >"$tmp/other-release"
   run_entrypoint "$tmp/other-release" "$tmp/other.conf" "$tmp/other.prop"
-  if [ "$version" = 16 ]; then
-    grep -Fxq 'ro.sf.lcd_density=240' "$tmp/other.prop"
-  else
-    ! grep -q '^ro.sf.lcd_density=' "$tmp/other.prop"
-  fi
+  ! grep -q '^ro.sf.lcd_density=' "$tmp/other.prop"
   ! grep -q '^ro.adb.secure=' "$tmp/other.prop"
   if run_entrypoint "$tmp/other-release" "$tmp/unsupported-auth.conf" "$tmp/unsupported-auth.prop" \
       royd.adb_auth=required >/dev/null 2>&1; then
@@ -176,7 +179,7 @@ for sdk in 34 35 36; do
   case "$sdk" in
     34) expected_properties='ro.adb.secure=0|' ;;
     35) expected_properties='ro.adb.secure=1|' ;;
-    36) expected_properties='|ro.adb.secure=0' ;;
+    36) expected_properties='|ro.adb.secure=1' ;;
   esac
   actual_properties=$(make -s --no-print-directory -f - PLATFORM_SDK_VERSION="$sdk" <<EOF_MAKE
 include $repo_root/android/compat/modern/vendor.mk

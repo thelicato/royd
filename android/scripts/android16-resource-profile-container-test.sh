@@ -4,6 +4,7 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 patch="$root/android/patches/android-16.0.0_r4/0034-init-load-container-resource-profile.patch"
 density_patch="$root/android/patches/android-16.0.0_r4/0042-init-publish-container-display-density.patch"
+adb_auth_patch="$root/android/patches/android-16.0.0_r4/0045-init-select-stock-adb-authentication.patch"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -63,6 +64,7 @@ awk '
   copy && /^     for \(const auto& \[name, value\] : properties\)/ { exit }
 ' "$patch" >>"$tmp/profile.cpp"
 patch -s --fuzz=0 "$tmp/profile.cpp" <"$density_patch"
+patch -s --fuzz=0 "$tmp/profile.cpp" <"$adb_auth_patch"
 cat >>"$tmp/profile.cpp" <<'CPP'
 }
 int main() {
@@ -78,7 +80,9 @@ int main() {
     for (int state : {-1, 0, 1})
     for (bool fail : {false, true})
     for (const char* missing : {static_cast<const char*>(nullptr), "dalvik.vm.heapgrowthlimit",
-                               "ro.sf.lcd_density"}) {
+                               "ro.sf.lcd_density", "ro.adb.secure"})
+    for (const char* auth : {"0", "1", "", "unexpected"}) {
+        input["ro.adb.secure"] = auth;
         marker = value; enforce_error = probe; selinux = state;
         loads = 0; unreadable = fail; omitted = missing;
         const bool gated = value && !std::strcmp(value, "1") && probe == ENOENT && state == 0;
@@ -88,10 +92,11 @@ int main() {
         bool rejected = false;
         try { publish(actual); } catch (int) { rejected = true; }
         assert(loads == gated);
-        assert(rejected == (gated && (fail || missing)));
-        assert(actual.at("ro.adb.secure") == "1");
+        const bool valid_auth = !std::strcmp(auth, "0") || !std::strcmp(auth, "1");
+        assert(rejected == (gated && (fail || missing || !valid_auth)));
         assert(actual.count("unrelated.property") == 0);
         if (!rejected) {
+            assert(actual.at("ro.adb.secure") == (gated ? auth : "1"));
             assert(actual.at("dalvik.vm.heapgrowthlimit") == (gated ? "48m" : "16m"));
             assert(actual.at("ro.sf.lcd_density") == (gated ? "240" : "213"));
         }
@@ -100,4 +105,4 @@ int main() {
 CPP
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$tmp/profile.cpp" -o "$tmp/profile"
 "$tmp/profile"
-printf '%s\n' 'Android 16 early resource-profile and display-density properties passed'
+printf '%s\n' 'Android 16 early resource-profile, display-density and ADB properties passed'
