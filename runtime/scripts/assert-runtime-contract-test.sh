@@ -691,6 +691,9 @@ case "$1" in
     if [ "${MOCK_SYSTEM_SERVER_PRE_WATCHDOG:-0}" = 1 ]; then
       printf '%s\n' 'Watchdog: WAITED_UNTIL_PRE_WATCHDOG'
     fi
+    if [ -n "${MOCK_ANDROID16_HISTORY_LINE:-}" ]; then
+      printf '%s\n' "$MOCK_ANDROID16_HISTORY_LINE"
+    fi
     if [ "${MOCK_WATCHDOG_SYSRQ_WRITE:-0}" = 1 ]; then
       printf '%s\n' 'Watchdog: Failed to write to /proc/sysrq-trigger'
     fi
@@ -837,6 +840,38 @@ if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_TETHER_COUNTER_FAILURE=1 \
   exit 1
 fi
 grep -Fq 'Android 16 runtime failure history check failed' "$tmp/error"
+for marker in \
+    'Watchdog: WAITED_UNTIL_PRE_WATCHDOG' \
+    'Watchdog: ROYD: pre-watchdog blocked checkers: Blocked in handler on main thread' \
+    'Watchdog: ROYD: pre-watchdog checker timing: name=main' \
+    'Watchdog: *** WATCHDOG KILLING SYSTEM PROCESS: Blocked in handler on main thread' \
+    'DropBoxManagerService: add tag=system_server_pre_watchdog isTagEnabled=true flags=0x2' \
+    'DropBoxManagerService: add tag=system_server_watchdog isTagEnabled=true flags=0x2'; do
+  if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_ANDROID16_HISTORY_LINE="$marker" \
+      "$script_dir/assert-android16-log-history.sh" android16-watchdog >"$tmp/error" 2>&1; then
+    printf 'error: Android 16 log history accepted %s\n' "$marker" >&2
+    exit 1
+  fi
+  grep -Fxq -- "$marker" "$tmp/error"
+done
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_SYSTEM_SERVER_PRE_WATCHDOG=1 \
+    "$script_dir/assert-runtime.sh" android16-pre-watchdog >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: runtime assertion accepted an Android 16 SystemServer pre-watchdog' >&2
+  exit 1
+fi
+grep -Fq 'Android 16 runtime failure history check failed' "$tmp/error"
+PATH="$tmp:$PATH" MOCK_SDK=36 \
+  MOCK_ANDROID16_HISTORY_LINE='OtherWatchdog: WAITED_UNTIL_PRE_WATCHDOG' \
+  "$script_dir/assert-android16-log-history.sh" android16-other-watchdog
+PATH="$tmp:$PATH" MOCK_SDK=36 \
+  MOCK_ANDROID16_HISTORY_LINE='DropBoxManagerService: add tag=system_server_watchdog_debug' \
+  "$script_dir/assert-android16-log-history.sh" android16-other-dropbox
+if PATH="$tmp:$PATH" MOCK_SDK=36 MOCK_APP_ANR_LOG_FAILURE=1 \
+    "$script_dir/assert-android16-log-history.sh" android16-partial-history >"$tmp/error" 2>&1; then
+  printf '%s\n' 'error: Android 16 log history accepted a partial failed read' >&2
+  exit 1
+fi
+grep -Fq 'could not read Android 16 runtime failure history' "$tmp/error"
 for service in android.hardware.power.IPower/default performance_hint netd netstats \
     android.system.keystore2.IKeystoreService/default \
     android.hardware.media.c2.IComponentStore/software; do
