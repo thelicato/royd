@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise debuggerd's gated restoration using the applied C++ implementation."""
+import argparse
 import importlib.util
 import os
 from pathlib import Path
@@ -8,7 +9,10 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-PATCH = ROOT / 'android/patches/android-15.0.0_r36/0096-debuggerd-restore-secure-container-dumpability.patch'
+PATCHES = {
+    '15': 'android-15.0.0_r36/0096-debuggerd-restore-secure-container-dumpability.patch',
+    '16': 'android-16.0.0_r4/0046-debuggerd-restore-secure-container-dumpability.patch',
+}
 RELATIVE = Path('system/core/debuggerd/handler/debuggerd_handler.cpp')
 MARKER = 'ROYD: disabling inherited root-only dumpability after diagnostics'
 
@@ -105,19 +109,20 @@ int main() {
 '''
 
 
-def self_test(applied=None):
+def self_test(version, applied=None):
+    patch_path = ROOT / "android/patches" / PATCHES[version]
     sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location('patch_context', ROOT / 'android/tests/fixtures/android15/SettingsSearchPatchFixture.py')
     fixture = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixture)
-    before = fixture.sources(PATCH, prefixes=('system/core/debuggerd/',))
+    before = fixture.sources(patch_path, prefixes=('system/core/debuggerd/',))
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
         for relative, text in before.items():
             path = tmp / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
-        subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-i', str(PATCH)], cwd=tmp,
+        subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-i', str(patch_path)], cwd=tmp,
                        check=True, stdout=subprocess.DEVNULL)
         source = (tmp / RELATIVE).read_text()
         helper = function(source, 'static bool royd_disable_secure_dumpability(')
@@ -151,21 +156,33 @@ def self_test(applied=None):
         docker = bins / 'docker'
         docker.write_text("#!/usr/bin/env python3\nimport os,sys\nif sys.argv[1:]==['exec','owned','pidof','audioserver']:print('199')\nelif sys.argv[1:]==['logs','owned']:print(os.environ['DUMPABILITY_HISTORY'])\nelse:raise SystemExit(97)\n")
         docker.chmod(0o755)
+        assertion = ROOT / 'runtime/scripts' / f'assert-android{version}-log-history.sh'
+        args = [str(assertion), 'owned']
+        if version == '15':
+            args += ['software', 'graphical']
         for history, expected in [('', 0), (MARKER, 0),
                 ('libc: failed to restore dumpable: Invalid argument', 1),
                 ('libc: failed to set dumpable: Operation not permitted', 1),
                 ('libc: failed to restore traceable: Operation not permitted', 1),
                 ('unrelated service: dumpable state unavailable', 0)]:
             env = dict(os.environ, PATH=str(bins) + os.pathsep + os.environ['PATH'], DUMPABILITY_HISTORY=history)
-            result = subprocess.run([str(ROOT / 'runtime/scripts/assert-android15-log-history.sh'), 'owned', 'software', 'graphical'], env=env, capture_output=True)
+            result = subprocess.run(args, env=env, capture_output=True)
             assert result.returncode == expected, result.stdout + result.stderr
             if expected:
-                assert b'debuggerd could not restore diagnostic access' in result.stderr
-    print('Android 15 debuggerd dumpability contracts passed')
+                if version == '15':
+                    assert b'debuggerd could not restore diagnostic access' in result.stderr
+                else:
+                    assert b'Android 16 runtime failure history check failed' in result.stderr
+                    assert history.encode() in result.stdout
+    print(f'Android {version} debuggerd dumpability contracts passed')
 
 
 if __name__ == '__main__':
     import resource
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    assert len(sys.argv) in (2, 3) and sys.argv[1] == '--self-test', 'usage: checker --self-test [APPLIED_AOSP_TREE]'
-    self_test(Path(sys.argv[2]) if len(sys.argv) == 3 else None)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--self-test', action='store_true', required=True)
+    parser.add_argument('--android', choices=PATCHES, default='15')
+    parser.add_argument('applied', type=Path, nargs='?')
+    options = parser.parse_args()
+    self_test(options.android, options.applied)
