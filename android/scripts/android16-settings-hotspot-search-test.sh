@@ -10,6 +10,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 - "$root" "$patch" "$tmp" "${ROYD_ANDROID16_SE
 from pathlib import Path
 import re
 import sys
+from textwrap import dedent
 
 root, patch, output = map(Path, sys.argv[1:4])
 sys.path.insert(0, str(root / 'android/tests/fixtures/android15'))
@@ -28,7 +29,15 @@ def extract(source, methods):
 before = extract(stock[path], base_methods)
 after = extract(changed[path], patched_methods)
 if sys.argv[4]:
-    assert extract((Path(sys.argv[4]) / path).read_text(), patched_methods) == after
+    applied = Path(sys.argv[4])
+    tether = (applied / path).read_text()
+    the_methods = tuple(name for name in patched_methods if name != 'isRoydWifiUnavailable')
+    expected = extract(changed[path], the_methods).replace(
+        'isRoydWifiUnavailable(context)', 'WifiUtils.isRoydWifiUnavailable(context)')
+    assert extract(tether, the_methods) == expected
+    utils = (applied / 'packages/apps/Settings/src/com/android/settings/wifi/WifiUtils.java').read_text()
+    old_guard = method(changed[path], 'isRoydWifiUnavailable').replace('private static', 'public static')
+    assert dedent(method(utils, 'isRoydWifiUnavailable')) == dedent(old_guard)
 
 keys = '\n'.join(f'    static final String {name} = "{name}";'
                  for name in sorted(set(re.findall(r'\bKEY_[A-Z_]+\b', before))))

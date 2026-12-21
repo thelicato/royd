@@ -1,0 +1,282 @@
+diff --git a/packages/apps/Settings/src/com/android/settings/wifi/ConfigureWifiScreen.kt b/packages/apps/Settings/src/com/android/settings/wifi/ConfigureWifiScreen.kt
+--- a/packages/apps/Settings/src/com/android/settings/wifi/ConfigureWifiScreen.kt
++++ b/packages/apps/Settings/src/com/android/settings/wifi/ConfigureWifiScreen.kt
+@@ -54,16 +54,17 @@
+     override val highlightMenuKey: Int
+         get() = R.string.menu_key_network
+
+     override fun getMetricsCategory() = SettingsEnums.CONFIGURE_WIFI
+
+     override fun isFlagEnabled(context: Context) =
+         Flags.catalystConfigureNetworkSettings() &&
+             !ConfigureWifiSettings.isGuestUser(context) &&
++            !WifiUtils.isRoydWifiUnavailable(context) &&
+             context.resources.getBoolean(R.bool.config_show_wifi_settings)
+
+     override fun hasCompleteHierarchy() = false
+
+     // TODO: need to monitor the WiFi state change for updating summary.
+     override fun getSummary(context: Context): CharSequence? =
+         if (context.isWifiWakeupEnabled()) {
+             context.getString(R.string.wifi_configure_settings_preference_summary_wakeup_on)
+diff --git a/packages/apps/Settings/src/com/android/settings/wifi/ConfigureWifiSettings.java b/packages/apps/Settings/src/com/android/settings/wifi/ConfigureWifiSettings.java
+--- a/packages/apps/Settings/src/com/android/settings/wifi/ConfigureWifiSettings.java
++++ b/packages/apps/Settings/src/com/android/settings/wifi/ConfigureWifiSettings.java
+@@ -57,29 +57,29 @@
+
+     public static final int WIFI_WAKEUP_REQUEST_CODE = 600;
+
+     private WifiWakeupPreferenceController mWifiWakeupPreferenceController;
+
+     @Override
+     public void onAttach(Context context) {
+         super.onAttach(context);
+-        if (isGuestUser(context)) return;
++        if (isGuestUser(context) || WifiUtils.isRoydWifiUnavailable(context)) return;
+
+         if (!isCatalystEnabled()) {
+             mWifiWakeupPreferenceController = use(WifiWakeupPreferenceController.class);
+             mWifiWakeupPreferenceController.setFragment(this);
+         }
+     }
+
+     @Override
+     public void onCreate(Bundle icicle) {
+         super.onCreate(icicle);
+
+-        if (isGuestUser(getContext())) return;
++        if (isGuestUser(getContext()) || WifiUtils.isRoydWifiUnavailable(getContext())) return;
+
+         final Preference installCredentialsPref = findPreference(KEY_INSTALL_CREDENTIALS);
+         if (installCredentialsPref != null) {
+             installCredentialsPref.setOnPreferenceClickListener(preference -> {
+                 Intent intent = new Intent(ACTION_INSTALL_CERTS);
+                 intent.setFlags(
+                         Intent.FLAG_ACTIVITY_NEW_TASK);
+                 intent.setComponent(
+@@ -117,22 +117,23 @@
+
+     @Override
+     protected String getLogTag() {
+         return TAG;
+     }
+
+     @Override
+     protected int getPreferenceScreenResId() {
+-        return R.xml.wifi_configure_settings;
++        return WifiUtils.isRoydWifiUnavailable(getContext())
++                ? R.xml.royd_wifi_configuration_unavailable : R.xml.wifi_configure_settings;
+     }
+
+     @Override
+     protected List<AbstractPreferenceController> createPreferenceControllers(Context context) {
+-        if (isGuestUser(context)) return null;
++        if (isGuestUser(context) || WifiUtils.isRoydWifiUnavailable(context)) return null;
+
+         final WifiManager wifiManager = getSystemService(WifiManager.class);
+         final List<AbstractPreferenceController> controllers = new ArrayList<>();
+         controllers.add(new WifiP2pPreferenceController(context, getSettingsLifecycle(),
+                 wifiManager));
+         return controllers;
+     }
+
+@@ -143,20 +144,30 @@
+             return;
+         }
+         super.onActivityResult(requestCode, resultCode, data);
+     }
+
+     public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
+             new BaseSearchIndexProvider(R.xml.wifi_configure_settings) {
+                 protected boolean isPageSearchEnabled(Context context) {
+-                    if (isGuestUser(context)) return false;
++                    if (isGuestUser(context) || WifiUtils.isRoydWifiUnavailable(context)) {
++                        return false;
++                    }
+                     return context.getResources()
+                             .getBoolean(R.bool.config_show_wifi_settings);
+                 }
++
++                @Override
++                public List<AbstractPreferenceController> getPreferenceControllers(Context context) {
++                    if (WifiUtils.isRoydWifiUnavailable(context)) {
++                        return List.of();
++                    }
++                    return super.getPreferenceControllers(context);
++                }
+             };
+
+     /** @return  true if the current user is the guest. */
+     public static boolean isGuestUser(Context context) {
+         if (context == null) return false;
+         final UserManager userManager = context.getSystemService(UserManager.class);
+         if (userManager == null) return false;
+         return userManager.isGuestUser();
+diff --git a/packages/apps/Settings/src/com/android/settings/wifi/WifiUtils.java b/packages/apps/Settings/src/com/android/settings/wifi/WifiUtils.java
+--- a/packages/apps/Settings/src/com/android/settings/wifi/WifiUtils.java
++++ b/packages/apps/Settings/src/com/android/settings/wifi/WifiUtils.java
+@@ -25,19 +25,23 @@
+ import android.content.pm.PackageManager;
+ import android.net.NetworkCapabilities;
+ import android.net.TetheringManager;
+ import android.net.wifi.ScanResult;
+ import android.net.wifi.SoftApConfiguration;
+ import android.net.wifi.WifiConfiguration;
+ import android.net.wifi.WifiManager;
+ import android.os.Process;
++import android.os.SELinux;
+ import android.os.UserHandle;
+ import android.os.UserManager;
+ import android.provider.Settings;
++import android.system.ErrnoException;
++import android.system.Os;
++import android.system.OsConstants;
+ import android.text.TextUtils;
+ import android.util.Log;
+ import android.util.TypedValue;
+
+ import androidx.annotation.NonNull;
+ import androidx.annotation.VisibleForTesting;
+ import androidx.core.graphics.Insets;
+ import androidx.core.view.ViewCompat;
+@@ -57,16 +61,30 @@
+     private static final int SSID_ASCII_MIN_LENGTH = 1;
+     private static final int SSID_ASCII_MAX_LENGTH = 32;
+
+     private static final int PSK_PASSPHRASE_ASCII_MIN_LENGTH = 8;
+     private static final int PSK_PASSPHRASE_ASCII_MAX_LENGTH = 63;
+
+     private static Boolean sCanShowWifiHotspotCached;
+
++    public static boolean isRoydWifiUnavailable(Context context) {
++        if (context == null || !"1".equals(System.getenv("ROYD_CONTAINER"))
++                || SELinux.isSELinuxEnabled()) {
++            return false;
++        }
++        try {
++            Os.stat("/sys/fs/selinux/enforce");
++        } catch (ErrnoException e) {
++            return e.errno == OsConstants.ENOENT
++                    && !context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI);
++        }
++        return false;
++    }
++
+     public static boolean isSSIDTooLong(String ssid) {
+         if (TextUtils.isEmpty(ssid)) {
+             return false;
+         }
+         return ssid.getBytes(StandardCharsets.UTF_8).length > SSID_ASCII_MAX_LENGTH;
+     }
+
+     public static boolean isSSIDTooShort(String ssid) {
+diff --git a/packages/apps/Settings/src/com/android/settings/wifi/tether/WifiTetherSettings.java b/packages/apps/Settings/src/com/android/settings/wifi/tether/WifiTetherSettings.java
+--- a/packages/apps/Settings/src/com/android/settings/wifi/tether/WifiTetherSettings.java
++++ b/packages/apps/Settings/src/com/android/settings/wifi/tether/WifiTetherSettings.java
+@@ -22,24 +22,19 @@
+
+ import static com.android.settings.wifi.WifiUtils.canShowWifiHotspot;
+
+ import android.app.settings.SettingsEnums;
+ import android.content.BroadcastReceiver;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
+-import android.content.pm.PackageManager;
+ import android.net.wifi.SoftApConfiguration;
+ import android.os.Bundle;
+-import android.os.SELinux;
+ import android.os.UserManager;
+-import android.system.ErrnoException;
+-import android.system.Os;
+-import android.system.OsConstants;
+ import android.util.Log;
+
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import androidx.annotation.VisibleForTesting;
+ import androidx.preference.Preference;
+
+ import com.android.settings.R;
+@@ -382,34 +377,20 @@
+         @VisibleForTesting
+         SearchIndexProvider(int xmlRes, WifiRestriction wifiRestriction,
+                 boolean isInstantHotspotEnabled) {
+             super(xmlRes);
+             mWifiRestriction = wifiRestriction;
+             mIsInstantHotspotEnabled = isInstantHotspotEnabled;
+         }
+
+-        private static boolean isRoydWifiUnavailable(Context context) {
+-            if (context == null || !"1".equals(System.getenv("ROYD_CONTAINER"))
+-                    || SELinux.isSELinuxEnabled()) {
+-                return false;
+-            }
+-            try {
+-                Os.stat("/sys/fs/selinux/enforce");
+-            } catch (ErrnoException e) {
+-                return e.errno == OsConstants.ENOENT
+-                        && !context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI);
+-            }
+-            return false;
+-        }
+-
+         @Override
+         public List<String> getNonIndexableKeys(Context context) {
+             final List<String> keys = super.getNonIndexableKeys(context);
+-            if (isRoydWifiUnavailable(context)) {
++            if (WifiUtils.isRoydWifiUnavailable(context)) {
+                 keys.add(KEY_WIFI_TETHER_SCREEN);
+                 return keys;
+             }
+
+             if (!mWifiRestriction.isTetherAvailable(context)
+                     || !mWifiRestriction.isHotspotAvailable(context)) {
+                 keys.add(KEY_WIFI_TETHER_NETWORK_NAME);
+                 keys.add(KEY_WIFI_TETHER_SECURITY);
+@@ -431,29 +412,29 @@
+
+             // Remove duplicate
+             keys.add(KEY_WIFI_TETHER_SCREEN);
+             return keys;
+         }
+
+         @Override
+         protected boolean isPageSearchEnabled(Context context) {
+-            if (context == null || isRoydWifiUnavailable(context)) {
++            if (context == null || WifiUtils.isRoydWifiUnavailable(context)) {
+                 return false;
+             }
+             UserManager userManager = context.getSystemService(UserManager.class);
+             if (userManager == null || !userManager.isAdminUser()) {
+                 return false;
+             }
+             return WifiUtils.canShowWifiHotspot(context);
+         }
+
+         @Override
+         public List<AbstractPreferenceController> getPreferenceControllers(Context context) {
+-            if (isRoydWifiUnavailable(context)) {
++            if (WifiUtils.isRoydWifiUnavailable(context)) {
+                 return new ArrayList<>();
+             }
+             return super.getPreferenceControllers(context);
+         }
+
+         @Override
+         public List<AbstractPreferenceController> createPreferenceControllers(Context context) {
+             return buildPreferenceControllers(context, null /* listener */);
+diff --git a/packages/apps/Settings/res/xml/royd_wifi_configuration_unavailable.xml b/packages/apps/Settings/res/xml/royd_wifi_configuration_unavailable.xml
+new file mode 100644
+--- /dev/null
++++ b/packages/apps/Settings/res/xml/royd_wifi_configuration_unavailable.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    android:title="@string/wifi_configure_settings_preference_title">
++    <Preference
++        android:key="royd_wifi_configuration_unavailable"
++        android:title="@string/device_info_not_available"
++        android:enabled="false"
++        android:selectable="false" />
++</PreferenceScreen>
